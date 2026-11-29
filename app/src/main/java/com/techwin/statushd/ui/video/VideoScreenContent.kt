@@ -2,6 +2,7 @@ package com.techwin.statushd.ui.video
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -26,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -223,35 +225,106 @@ fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) 
             ) {
                 when {
                     processing -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f, fill = false),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(24.dp)
-                            ) {
-                                Spacer(modifier = Modifier.height(16.dp))
-                                ProcessingStage(
-                                    headline = "Preparing your video",
-                                    subtext = "",
-                                    progress = uiState.progress / 100f,
-                                    stages = listOf("Preparing", "Encoding", "Saving"),
-                                    currentStageIndex = if (uiState.progress < 10) 0 else if (uiState.progress < 90) 1 else 2
-                                )
-                                lowStorageWarning?.let { warning ->
-                                    StorageLowWarningBanner(warning = warning)
-                                }
-                                OutlinedButton(
-                                    onClick = { viewModel.cancelProcessing() },
-                                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                        val isOrientationLandscape =
+                            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+                        val clampedProgress = PixelLaundryPolicy.clampProgressPercent(uiState.progress)
+                        val expectedPartCount = VideoSharingHelper.calculatePartCount(
+                            uiState.durationMs,
+                            uiState.selectedMode.splitTime
+                        )
+
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val isLandscape = isOrientationLandscape || (maxWidth > maxHeight && maxWidth >= 520.dp)
+
+                            if (isLandscape) {
+                                val artworkSize = if (maxWidth < 600.dp) 196.dp else 208.dp
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Cancel")
+                                    Box(
+                                        modifier = Modifier.wrapContentSize(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        PixelLaundryArtwork(
+                                            progressPercent = clampedProgress,
+                                            expectedPartCount = expectedPartCount,
+                                            artworkSize = artworkSize
+                                        )
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                                    ) {
+                                        Text(
+                                            text = "Preparing your video",
+                                            style = MaterialTheme.typography.headlineSmall,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Text(
+                                            text = "$clampedProgress%",
+                                            style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            maxLines = 1
+                                        )
+                                        lowStorageWarning?.let { warning ->
+                                            StorageLowWarningBanner(warning = warning)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { viewModel.cancelProcessing() },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 50.dp)
+                                        ) {
+                                            Text("Cancel")
+                                        }
+                                    }
                                 }
-                                Spacer(modifier = Modifier.height(16.dp))
+                            } else {
+                                val artworkSize = if (maxWidth < 340.dp) 232.dp else 248.dp
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                                ) {
+                                    Text(
+                                        text = "Preparing your video",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    PixelLaundryArtwork(
+                                        progressPercent = clampedProgress,
+                                        expectedPartCount = expectedPartCount,
+                                        artworkSize = artworkSize
+                                    )
+                                    Text(
+                                        text = "$clampedProgress%",
+                                        style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        maxLines = 1
+                                    )
+                                    lowStorageWarning?.let { warning ->
+                                        StorageLowWarningBanner(warning = warning)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { viewModel.cancelProcessing() },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 50.dp)
+                                    ) {
+                                        Text("Cancel")
+                                    }
+                                }
                             }
                         }
                     }
