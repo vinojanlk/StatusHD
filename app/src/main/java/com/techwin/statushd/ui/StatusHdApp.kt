@@ -33,6 +33,7 @@ import com.techwin.statushd.BatchPhotoViewModel
 import com.techwin.statushd.PhotoViewModel
 import com.techwin.statushd.VideoViewModel
 import com.techwin.statushd.feature.status.SavedStatusViewModel
+import com.techwin.statushd.ui.components.VinojanSignaturePlate
 import com.techwin.statushd.ui.components.ThemeModeOrb
 import com.techwin.statushd.ui.photo.BatchPhotoScreenContent
 import com.techwin.statushd.ui.photo.PhotoScreenContent
@@ -277,6 +278,7 @@ fun StatusHdApp(
                     Text("StatusHD prepares media locally on your device.")
                     Text("Messaging platforms may apply additional compression.")
                     Text("StatusHD is an independent project and is not affiliated with, endorsed by or sponsored by WhatsApp or Meta.")
+                    VinojanSignaturePlate()
                 }
             }
         }

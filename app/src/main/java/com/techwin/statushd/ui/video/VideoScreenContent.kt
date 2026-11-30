@@ -637,13 +637,6 @@ fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) 
                             onClick = { }
                         )
 
-                        Text(
-                            text = "Final upload quality is controlled by the receiving platform.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = TextAlign.Center
-                        )
                         Spacer(modifier = Modifier.height(32.dp))
                     }
                 }
