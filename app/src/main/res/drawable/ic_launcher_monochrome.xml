@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Rotated back media card in solid white -->
+    <group
+        android:pivotX="53.2"
+        android:pivotY="55.0"
+        android:rotation="-9.5">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M40.4,35.0 L66.0,35.0 A5.2,5.2 0 0,1 71.2,40.2 L71.2,69.8 A5.2,5.2 0 0,1 66.0,75.0 L40.4,75.0 A5.2,5.2 0 0,1 35.2,69.8 L35.2,40.2 A5.2,5.2 0 0,1 40.4,35.0 Z M46.9,45.8 L60.4,56.2 A1.5,1.5 0 0,1 60.4,58.0 L44.3,61.6 A1.5,1.5 0 0,1 42.5,60.2 L45.0,46.5 A1.5,1.5 0 0,1 46.9,45.8 Z" />
+    </group>
+
+    <!-- Front media card in solid white with play triangle cutout -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M41.3,34.3 L67.9,34.3 A5.2,5.2 0 0,1 73.1,39.5 L73.1,70.1 A5.2,5.2 0 0,1 67.9,75.3 L41.3,75.3 A5.2,5.2 0 0,1 36.1,70.1 L36.1,39.5 A5.2,5.2 0 0,1 41.3,34.3 Z M47.5,47.0 L59.8,53.7 A1.8,1.8 0 0,1 59.8,56.3 L47.5,63.0 A1.8,1.8 0 0,1 45.0,61.4 L45.0,48.6 A1.8,1.8 0 0,1 47.5,47.0 Z" />
+
+    <!-- Optimization sparkle in top-right corner in solid white -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M72.5,27.5 Q72.5,34.5 79.5,34.5 Q72.5,34.5 72.5,41.5 Q72.5,34.5 65.5,34.5 Q72.5,34.5 72.5,27.5 Z" />
+
+</vector>
