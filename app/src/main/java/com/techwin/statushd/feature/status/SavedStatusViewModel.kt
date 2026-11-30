@@ -1,8 +1,10 @@
 package com.techwin.statushd.feature.status
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -14,7 +16,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
-class SavedStatusViewModel(application: Application) : AndroidViewModel(application) {
+class SavedStatusViewModel @JvmOverloads constructor(
+    application: Application,
+    internal var accessValidator: SavedFolderAccessValidator = AndroidSavedFolderAccessValidator()
+) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow<SavedStatusUiState>(SavedStatusUiState.Loading)
     val uiState: StateFlow<SavedStatusUiState> = _uiState.asStateFlow()
@@ -24,6 +29,7 @@ class SavedStatusViewModel(application: Application) : AndroidViewModel(applicat
     private val savedRepository = SavedStatusRepository(application, digestStore)
 
     private var currentSaveJob: Job? = null
+    private var refreshJob: Job? = null
 
     init {
         checkAndLoadFolder()
@@ -33,7 +39,6 @@ class SavedStatusViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.value = SavedStatusUiState.Loading
             val storedUriStr = digestStore.selectedTreeUri.firstOrNull()
-            val folderName = digestStore.selectedFolderName.firstOrNull() ?: "Status Folder"
             val consentGiven = digestStore.isConsentGiven.firstOrNull() ?: false
 
             if (storedUriStr.isNullOrEmpty()) {
@@ -45,42 +50,46 @@ class SavedStatusViewModel(application: Application) : AndroidViewModel(applicat
             val context = getApplication<Application>()
 
             // Verify persisted URI permission still exists
-            val hasPermission = context.contentResolver.persistedUriPermissions.any { perm ->
-                perm.uri == treeUri && perm.isReadPermission
-            }
+            val hasPermission = accessValidator.hasPersistedReadPermission(context, treeUri)
 
             if (!hasPermission) {
                 _uiState.value = SavedStatusUiState.PermissionLost
                 return@launch
             }
 
+            val safeFolderName = resolveSafeFolderDisplayName(context, treeUri)
             val items = folderRepository.queryStatusFolder(treeUri)
             _uiState.value = SavedStatusUiState.FolderLoaded(
-                folderName = folderName,
+                folderName = safeFolderName,
                 treeUri = treeUri,
                 items = items,
-                isConsentGiven = consentGiven
+                isRefreshing = false,
+                isConsentGiven = consentGiven,
             )
         }
     }
 
-    fun selectFolder(treeUri: Uri, folderName: String) {
+    fun selectFolder(treeUri: Uri, folderName: String? = null) {
         val context = getApplication<Application>()
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                context.contentResolver.takePersistableUriPermission(
-                    treeUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-                digestStore.saveFolderInfo(treeUri.toString(), folderName)
+                accessValidator.takePersistablePermission(context, treeUri)
+                val safeFolderName = if (isSafeFolderName(folderName)) {
+                    folderName!!
+                } else {
+                    resolveSafeFolderDisplayName(context, treeUri)
+                }
+
+                digestStore.saveFolderInfo(treeUri.toString(), safeFolderName)
                 val consentGiven = digestStore.isConsentGiven.firstOrNull() ?: false
 
                 val items = folderRepository.queryStatusFolder(treeUri)
                 _uiState.value = SavedStatusUiState.FolderLoaded(
-                    folderName = folderName,
+                    folderName = safeFolderName,
                     treeUri = treeUri,
                     items = items,
-                    isConsentGiven = consentGiven
+                    isRefreshing = false,
+                    isConsentGiven = consentGiven,
                 )
             } catch (e: Exception) {
                 Log.e("SavedStatusVM", "Failed to take persistable URI permission", e)
@@ -89,15 +98,54 @@ class SavedStatusViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun refreshItems() {
+    fun refreshItems(isUserInitiated: Boolean = false) {
+        if (isUserInitiated) {
+            Log.d("SavedStatusVM", "User initiated refresh")
+        }
+        if (refreshJob?.isActive == true) return
+
         val state = _uiState.value
         if (state is SavedStatusUiState.FolderLoaded) {
-            viewModelScope.launch(Dispatchers.IO) {
-                val items = folderRepository.queryStatusFolder(state.treeUri)
-                _uiState.value = state.copy(items = items)
+            refreshJob = viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    _uiState.value = state.copy(isRefreshing = true)
+                    val context = getApplication<Application>()
+                    val hasPermission = accessValidator.hasPersistedReadPermission(context, state.treeUri)
+                    if (!hasPermission) {
+                        _uiState.value = SavedStatusUiState.PermissionLost
+                        return@launch
+                    }
+                    val items = folderRepository.queryStatusFolder(state.treeUri)
+                    val latestState = _uiState.value as? SavedStatusUiState.FolderLoaded
+                    latestState?.let {
+                        _uiState.value = it.copy(items = items, isRefreshing = false)
+                    }
+                } catch (e: Exception) {
+                    Log.e("SavedStatusVM", "Failed to refresh status folder", e)
+                    val latestState = _uiState.value as? SavedStatusUiState.FolderLoaded
+                    latestState?.let {
+                        _uiState.value = it.copy(isRefreshing = false)
+                    }
+                } finally {
+                    refreshJob = null
+                }
             }
         } else {
             checkAndLoadFolder()
+        }
+    }
+
+    fun onDestinationActivated() {
+        if (_uiState.value is SavedStatusUiState.FolderLoaded) {
+            refreshItems()
+        } else if (_uiState.value is SavedStatusUiState.PermissionLost) {
+            checkAndLoadFolder()
+        }
+    }
+
+    fun onForegroundReturned() {
+        if (_uiState.value is SavedStatusUiState.FolderLoaded) {
+            refreshItems()
         }
     }
 
@@ -188,5 +236,54 @@ class SavedStatusViewModel(application: Application) : AndroidViewModel(applicat
     fun clearSavedMessage() {
         val state = _uiState.value as? SavedStatusUiState.FolderLoaded ?: return
         _uiState.value = state.copy(savedMessage = null)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        refreshJob?.cancel()
+        currentSaveJob?.cancel()
+    }
+
+    companion object {
+        fun isSafeFolderName(name: String?): Boolean {
+            if (name.isNullOrBlank()) return false
+            if (name.contains(":") || name.contains("/") || name.contains("\\")) return false
+            if (name.startsWith("content:", ignoreCase = true)) return false
+            if (name.contains("Android/data", ignoreCase = true) || name.contains("Android/media", ignoreCase = true)) return false
+            if (name.startsWith("primary:", ignoreCase = true)) return false
+            if (name.startsWith(".")) return false
+            if (name.matches(Regex("^[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+$"))) return false
+            return true
+        }
+
+        fun resolveSafeFolderDisplayName(context: Context, treeUri: Uri): String {
+            return try {
+                val docId = DocumentsContract.getTreeDocumentId(treeUri)
+                val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                var resolvedName: String? = null
+                context.contentResolver.query(
+                    docUri,
+                    arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                        if (idx != -1) {
+                            resolvedName = cursor.getString(idx)
+                        }
+                    }
+                }
+                val name = resolvedName
+                if (isSafeFolderName(name)) {
+                    name!!
+                } else {
+                    "Selected folder"
+                }
+            } catch (_: Exception) {
+                "Selected folder"
+            }
+        }
     }
 }

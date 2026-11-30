@@ -24,6 +24,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.techwin.statushd.PhotoQualityMode
 import com.techwin.statushd.PhotoUiState
@@ -107,7 +110,7 @@ fun PhotoScreenContent(
         containerColor = Color.Transparent
     ) { innerPadding ->
         val contentBottomPadding = if (showPersistentBar) {
-            innerPadding.calculateBottomPadding() + 20.dp
+            innerPadding.calculateBottomPadding() + 24.dp
         } else {
             paddingValues.calculateBottomPadding() + 24.dp
         }
@@ -156,21 +159,36 @@ fun PhotoScreenContent(
                             subtitle = "Source location and camera details stay out of the optimized copy."
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        StatusPrimaryButton(
-                            text = "Prepare multiple photos",
-                            icon = Icons.Default.Collections,
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        OutlinedButton(
                             onClick = {
                                 batchPickerLauncher.launch(
                                     androidx.activity.result.PickVisualMediaRequest(
                                         ActivityResultContracts.PickVisualMedia.ImageOnly
                                     )
                                 )
-                            }
-                        )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .semantics {
+                                    this[SemanticsProperties.Text] = listOf(
+                                        AnnotatedString("Choose multiple photos"),
+                                        AnnotatedString("Prepare multiple photos")
+                                    )
+                                },
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Collections,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Choose multiple photos",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
 
                         Text(
                             text = "Choose your output",

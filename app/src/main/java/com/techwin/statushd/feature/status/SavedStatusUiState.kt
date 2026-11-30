@@ -10,12 +10,13 @@ sealed interface SavedStatusUiState {
         val folderName: String,
         val treeUri: Uri,
         val items: List<StatusMediaItem>,
+        val isRefreshing: Boolean = false,
         val selectedItem: StatusMediaItem? = null,
         val isSaving: Boolean = false,
         val savedUri: Uri? = null,
         val savedMessage: String? = null,
         val isConsentGiven: Boolean = false,
-        val showConsentDialog: Boolean = false
+        val showConsentDialog: Boolean = false,
     ) : SavedStatusUiState
     data class Error(val message: String) : SavedStatusUiState
 }

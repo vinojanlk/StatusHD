@@ -201,7 +201,7 @@ fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) 
         containerColor = Color.Transparent
     ) { innerPadding ->
         val contentBottomPadding = if (showPersistentBar) {
-            innerPadding.calculateBottomPadding() + 20.dp
+            innerPadding.calculateBottomPadding() + 24.dp
         } else {
             paddingValues.calculateBottomPadding() + 24.dp
         }

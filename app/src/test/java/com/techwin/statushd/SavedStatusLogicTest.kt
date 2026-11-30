@@ -1,8 +1,9 @@
 package com.techwin.statushd.feature.status
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SavedStatusLogicTest {
@@ -13,7 +14,7 @@ class SavedStatusLogicTest {
         val mimeType: String,
         val size: Long,
         val lastModified: Long,
-        val mediaType: StatusMediaType
+        val mediaType: StatusMediaType,
     )
 
     @Test
@@ -74,5 +75,29 @@ class SavedStatusLogicTest {
 
         val permissionLostState = SavedStatusUiState.PermissionLost
         assertEquals(SavedStatusUiState.PermissionLost, permissionLostState)
+    }
+
+
+
+    @Test
+    fun testSafeFolderNameSanitizationRules() {
+        fun sanitize(input: String?): String {
+            return if (SavedStatusViewModel.isSafeFolderName(input)) {
+                input!!
+            } else {
+                "Selected folder"
+            }
+        }
+
+        assertEquals("Statuses", sanitize("Statuses"))
+        assertEquals("My Status Media", sanitize("My Status Media"))
+        assertEquals("Selected folder", sanitize(".Statuses"))
+        assertEquals("Selected folder", sanitize("primary:Android/media/com.whatsapp/WhatsApp/Media/.Statuses"))
+        assertEquals("Selected folder", sanitize("/storage/emulated/0/Statuses"))
+        assertEquals("Selected folder", sanitize("content://com.android.externalstorage.documents/tree/123"))
+        assertEquals("Selected folder", sanitize("com.whatsapp.w4b"))
+        assertEquals("Selected folder", sanitize(""))
+        assertEquals("Selected folder", sanitize("   "))
+        assertEquals("Selected folder", sanitize(null))
     }
 }

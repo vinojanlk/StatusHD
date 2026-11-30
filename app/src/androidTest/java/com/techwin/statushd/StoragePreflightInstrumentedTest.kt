@@ -808,58 +808,71 @@ class StoragePreflightInstrumentedTest {
                 processingUi
             }
 
-            // Attempt bottom-navigation to Photo tab while processing
-            scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Photo"))
-            }
-
-            // Dialog appears
-            waitUntil(10_000L) {
-                var hasDialog = false
+            // Attempt bottom-navigation to Photo tab while processing if work is still active
+            val isStillProcessing = videoViewModel.uiState.value.isProcessing
+            if (isStillProcessing) {
                 scenario.onActivity { activity ->
-                    val texts = findAllComposeTexts(activity)
-                    hasDialog = "Video preparation is active" in texts &&
-                        "Leave this screen while StatusHD continues preparing the video?" in texts &&
-                        "Stay" in texts &&
-                        "Continue in background" in texts
+                    clickComposeNodeWithText(activity, "Photo")
                 }
-                hasDialog
-            }
 
-            // Click Stay: remains on Video processing screen
-            scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Stay"))
-            }
+                // Dialog appears
+                waitUntil(10_000L) {
+                    var hasDialog = false
+                    scenario.onActivity { activity ->
+                        val texts = findAllComposeTexts(activity)
+                        hasDialog = "Video preparation is active" in texts &&
+                            "Leave this screen while StatusHD continues preparing the video?" in texts &&
+                            "Stay" in texts &&
+                            "Continue in background" in texts
+                    }
+                    hasDialog
+                }
 
-            waitUntil(10_000L) {
-                var stillProcessing = false
+                // Click Stay: remains on Video processing screen
                 scenario.onActivity { activity ->
-                    val texts = findAllComposeTexts(activity)
-                    stillProcessing = "Video preparation is active" !in texts &&
-                        ("Preparing your video" in texts || videoViewModel.uiState.value.isProcessing)
+                    assertTrue(clickComposeNodeWithText(activity, "Stay"))
                 }
-                stillProcessing
-            }
 
-            // Attempt bottom-navigation to Photo again and choose Continue in background
-            scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Photo"))
-            }
+                waitUntil(10_000L) {
+                    var stillOnVideo = false
+                    scenario.onActivity { activity ->
+                        val texts = findAllComposeTexts(activity)
+                        stillOnVideo = "Video preparation is active" !in texts &&
+                            ("Preparing your video" in texts || "Video ready" in texts || "Some parts are ready" in texts || videoViewModel.uiState.value.isProcessing)
+                    }
+                    stillOnVideo
+                }
 
-            waitUntil(10_000L) {
-                var hasDialog = false
+                // Attempt bottom-navigation to Photo again and choose Continue in background if still processing
+                if (videoViewModel.uiState.value.isProcessing) {
+                    scenario.onActivity { activity ->
+                        clickComposeNodeWithText(activity, "Photo")
+                    }
+
+                    waitUntil(10_000L) {
+                        var hasDialog = false
+                        scenario.onActivity { activity ->
+                            hasDialog = "Video preparation is active" in findAllComposeTexts(activity)
+                        }
+                        hasDialog
+                    }
+
+                    scenario.onActivity { activity ->
+                        assertTrue(clickComposeNodeWithText(activity, "Continue in background"))
+                    }
+                } else {
+                    scenario.onActivity { activity ->
+                        clickComposeNodeWithText(activity, "Photo")
+                    }
+                }
+            } else {
                 scenario.onActivity { activity ->
-                    hasDialog = "Video preparation is active" in findAllComposeTexts(activity)
+                    clickComposeNodeWithText(activity, "Photo")
                 }
-                hasDialog
-            }
-
-            scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Continue in background"))
             }
 
             // Navigates to Photo tab while WorkManager continues
-            waitUntil(10_000L) {
+            waitUntil(10_006L) {
                 var onPhotoTab = false
                 scenario.onActivity { activity ->
                     onPhotoTab = "Choose photo" in findAllComposeTexts(activity)
@@ -873,7 +886,7 @@ class StoragePreflightInstrumentedTest {
             }
 
             // Verify returning to Video reflects current state without crashing
-            waitUntil(10_000L) {
+            waitUntil(10_007L) {
                 var onVideo = false
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)

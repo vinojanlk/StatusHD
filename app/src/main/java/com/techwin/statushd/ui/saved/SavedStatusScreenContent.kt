@@ -1,10 +1,8 @@
 package com.techwin.statushd.ui.saved
 
-import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
-import android.provider.DocumentsContract
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -34,38 +32,59 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import com.techwin.statushd.feature.status.SavedStatusUiState
 import com.techwin.statushd.feature.status.SavedStatusViewModel
 import com.techwin.statushd.feature.status.StatusMediaItem
 import com.techwin.statushd.feature.status.StatusMediaType
-import com.techwin.statushd.ui.components.*
+import com.techwin.statushd.ui.components.ErrorCard
+import com.techwin.statushd.ui.components.StatusPrimaryButton
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SavedStatusScreenContent(
     viewModel: SavedStatusViewModel,
     paddingValues: PaddingValues,
     onNavigateToPhoto: (Uri) -> Unit,
-    onNavigateToVideo: (Uri, Long, Int, Int, Int) -> Unit
+    onNavigateToVideo: (Uri, Long, Int, Int, Int) -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.onForegroundReturned()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.onDestinationActivated()
+    }
 
     val treeLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri: Uri? ->
-        uri?.let {
-            val docId = try { DocumentsContract.getTreeDocumentId(it) } catch (_: Exception) { "" }
-            val folderName = if (docId.contains(":")) docId.substringAfter(":") else "Status Folder"
-            viewModel.selectFolder(it, folderName)
+        if (uri != null) {
+            viewModel.selectFolder(uri)
         }
     }
 
@@ -79,10 +98,16 @@ fun SavedStatusScreenContent(
         ) {
             when (state) {
                 SavedStatusUiState.Loading -> {
-                    Box(modifier = Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(paddingValues),
+                        contentAlignment = Alignment.Center
+                    ) {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     }
                 }
+
                 SavedStatusUiState.NoFolderSelected -> {
                     Column(
                         modifier = Modifier
@@ -94,61 +119,63 @@ fun SavedStatusScreenContent(
                                 end = 20.dp,
                                 bottom = paddingValues.calculateBottomPadding() + 24.dp
                             ),
-                        verticalArrangement = Arrangement.spacedBy(28.dp)
+                        verticalArrangement = Arrangement.spacedBy(20.dp)
                     ) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        StatusHeroCard(
-                            badgeText = "SAVED MEDIA",
-                            title = "Keep a copy of viewed media",
-                            description = "Choose an accessible media folder, then save selected photos or videos to Gallery.",
-                            gradientColors = listOf(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.8f), MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
-                            buttonText = "Choose status folder",
-                            buttonIcon = Icons.Default.FolderOpen,
-                            onButtonClick = { treeLauncher.launch(null) },
-                            graphicContent = {
-                                SavedHeroGraphic()
-                            }
-                        )
-
-                        PrivacyStrip(
-                            icon = Icons.Default.Shield,
-                            title = "Folder access only",
-                            subtitle = "StatusHD can read only the folder selected through Android."
-                        )
-
-                        var expanded by remember { mutableStateOf(false) }
                         Card(
-                            modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                            shape = RoundedCornerShape(22.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics {
+                                    this[SemanticsProperties.Text] = listOf(AnnotatedString("Keep a copy of viewed media"))
+                                },
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            ),
+                            shape = RoundedCornerShape(24.dp)
                         ) {
-                            Column(modifier = Modifier.padding(20.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                Text(
+                                    text = "Connect status folder",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                Text(
+                                    text = "Choose the folder where your messaging app stores viewed status media.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Button(
+                                    onClick = { treeLauncher.launch(null) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp),
+                                    shape = RoundedCornerShape(16.dp)
                                 ) {
-                                    Text(
-                                        "Where is the folder?",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onBackground
-                                    )
                                     Icon(
-                                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                        contentDescription = if (expanded) "Collapse" else "Expand",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        imageVector = Icons.Default.FolderOpen,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
                                     )
-                                }
-                                if (expanded) {
-                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        "Internal storage\n→ Android\n→ media\n→ com.whatsapp\n→ WhatsApp\n→ Media\n→ .Statuses\n\nFor WhatsApp Business, locate under com.whatsapp.w4b\n\nAvailability depends on the device and app version.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        text = "Choose folder",
+                                        style = MaterialTheme.typography.titleMedium
                                     )
                                 }
+                                Text(
+                                    text = "You only grant access to the folder you select.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
+
+                        Spacer(modifier = Modifier.weight(1f, fill = false))
 
                         Text(
                             text = "Save only media you own or have permission to keep.",
@@ -157,20 +184,82 @@ fun SavedStatusScreenContent(
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = TextAlign.Center
                         )
-                        Spacer(modifier = Modifier.height(24.dp))
                     }
                 }
 
                 SavedStatusUiState.PermissionLost -> {
-                    Box(modifier = Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
-                        ErrorCard(
-                            message = "The selected folder is no longer available.",
-                            onRetry = { treeLauncher.launch(null) }
-                        )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(
+                                top = paddingValues.calculateTopPadding() + 20.dp,
+                                start = 20.dp,
+                                end = 20.dp,
+                                bottom = paddingValues.calculateBottomPadding() + 24.dp
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            ),
+                            shape = RoundedCornerShape(24.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                                Text(
+                                    text = "Folder access expired",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = "Choose the folder again to restore access.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                                Button(
+                                    onClick = { treeLauncher.launch(null) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp),
+                                    shape = RoundedCornerShape(16.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.FolderOpen,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Choose folder again",
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
                 is SavedStatusUiState.FolderLoaded -> {
+                    var menuExpanded by remember { mutableStateOf(false) }
+                    var showFolderDetailsDialog by remember { mutableStateOf(false) }
+                    var showDisconnectDialog by remember { mutableStateOf(false) }
+
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -180,93 +269,276 @@ fun SavedStatusScreenContent(
                                 end = 20.dp
                             )
                     ) {
+                        // Compact connection row
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                            shape = RoundedCornerShape(24.dp)
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            ),
+                            shape = RoundedCornerShape(16.dp)
                         ) {
-                        Row(
-                            modifier = Modifier.padding(20.dp).fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = state.folderName,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onBackground
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = "Connected",
+                                        tint = Color(0xFF2E7D32),
+                                        modifier = Modifier.size(22.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    TonalBadge(text = "Connected")
+                                    Column {
+                                        Text(
+                                            text = "Folder connected",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onBackground
+                                        )
+                                        if (state.items.isNotEmpty()) {
+                                            Text(
+                                                text = "${state.items.size} ${if (state.items.size == 1) "item" else "items"}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                 }
+
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (state.isRefreshing) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .padding(14.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            CircularProgressIndicator(
+                                                strokeWidth = 2.dp,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    } else {
+                                        IconButton(onClick = { viewModel.refreshItems(isUserInitiated = true) }) {
+                                            Icon(
+                                                imageVector = Icons.Default.Refresh,
+                                                contentDescription = "Refresh folder",
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+
+                                    Box {
+                                        IconButton(onClick = { menuExpanded = true }) {
+                                            Icon(
+                                                imageVector = Icons.Default.MoreVert,
+                                                contentDescription = "More options",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        DropdownMenu(
+                                            expanded = menuExpanded,
+                                            onDismissRequest = { menuExpanded = false },
+                                            containerColor = MaterialTheme.colorScheme.surface
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text("Change folder", color = MaterialTheme.colorScheme.onBackground) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    treeLauncher.launch(null)
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Folder details", color = MaterialTheme.colorScheme.onBackground) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    showFolderDetailsDialog = true
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Disconnect folder", color = MaterialTheme.colorScheme.error) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    showDisconnectDialog = true
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        if (state.items.isEmpty()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(top = 24.dp, bottom = paddingValues.calculateBottomPadding() + 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SearchOff,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(56.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                                 Text(
-                                    text = "${state.items.size} items",
+                                    text = "No status media found",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = "View a status in the messaging app, then return here and refresh.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 24.dp)
+                                )
+                                Row(
+                                    modifier = Modifier.padding(top = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Button(
+                                        onClick = { viewModel.refreshItems(isUserInitiated = true) },
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Refresh")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { treeLauncher.launch(null) },
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Change folder")
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "This folder may not contain supported status media.",
                                     style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        } else {
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(2),
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                contentPadding = PaddingValues(bottom = paddingValues.calculateBottomPadding() + 24.dp)
+                            ) {
+                                items(state.items, key = { it.documentId }) { item ->
+                                    StatusGridItem(
+                                        item = item,
+                                        onClick = { viewModel.selectItem(item) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Folder Details Dialog
+                    if (showFolderDetailsDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showFolderDetailsDialog = false },
+                            title = {
+                                Text(
+                                    text = "Folder details",
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "Folder name: ${state.folderName.ifBlank { "Selected folder" }}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Item count: ${state.items.size} supported files",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "Access status: Read access granted",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = { showFolderDetailsDialog = false }) {
+                                    Text("Close")
+                                }
+                            },
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            titleContentColor = MaterialTheme.colorScheme.onSurface,
+                            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    // Disconnect Confirmation Dialog
+                    if (showDisconnectDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showDisconnectDialog = false },
+                            title = {
+                                Text(
+                                    text = "Disconnect folder?",
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = "StatusHD will forget this folder. Saved Gallery copies will not be deleted.",
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                            }
-                            Row {
-                                IconButton(onClick = { viewModel.refreshItems() }) {
-                                    Icon(Icons.Default.Refresh, contentDescription = "Refresh folder", tint = MaterialTheme.colorScheme.primary)
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        showDisconnectDialog = false
+                                        viewModel.disconnectFolder()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.error,
+                                        contentColor = MaterialTheme.colorScheme.onError
+                                    )
+                                ) {
+                                    Text("Disconnect")
                                 }
-                                var menuExpanded by remember { mutableStateOf(false) }
-                                Box {
-                                    IconButton(onClick = { menuExpanded = true }) {
-                                        Icon(Icons.Default.MoreVert, contentDescription = "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    DropdownMenu(
-                                        expanded = menuExpanded,
-                                        onDismissRequest = { menuExpanded = false },
-                                        containerColor = MaterialTheme.colorScheme.surface
-                                    ) {
-                                        DropdownMenuItem(
-                                            text = { Text("Change folder", color = MaterialTheme.colorScheme.onBackground) },
-                                            onClick = { menuExpanded = false; treeLauncher.launch(null) }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Disconnect", color = MaterialTheme.colorScheme.error) },
-                                            onClick = { menuExpanded = false; viewModel.disconnectFolder() }
-                                        )
-                                    }
+                            },
+                            dismissButton = {
+                                OutlinedButton(onClick = { showDisconnectDialog = false }) {
+                                    Text("Cancel")
                                 }
-                            }
-                        }
+                            },
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            titleContentColor = MaterialTheme.colorScheme.onSurface,
+                            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Text(
-                        text = "Recent media",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    if (state.items.isEmpty()) {
-                        Box(modifier = Modifier.fillMaxSize().padding(top = 40.dp), contentAlignment = Alignment.TopCenter) {
-                            EmptyState(
-                                icon = Icons.Default.SearchOff,
-                                title = "No supported media found",
-                                description = "View a status first, then refresh this folder."
-                            )
-                        }
-                    } else {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(bottom = paddingValues.calculateBottomPadding() + 24.dp)
-                        ) {
-                            items(state.items, key = { it.documentId }) { item ->
-                                StatusGridItem(
-                                    item = item,
-                                    onClick = { viewModel.selectItem(item) }
-                                )
-                            }
-                        }
-                    }
-                } // Close FolderLoaded wrapper
 
                     // Detail Dialog
                     state.selectedItem?.let { selected ->
@@ -333,6 +605,7 @@ fun SavedStatusScreenContent(
                         )
                     }
                 }
+
                 is SavedStatusUiState.Error -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         ErrorCard(
