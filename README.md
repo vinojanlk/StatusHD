@@ -1,111 +1,129 @@
-# StatusHD
+<p align="center">
+  <img
+    src="docs/images/statushd-hero.png"
+    width="100%"
+    alt="StatusHD private on-device media preparation for Android"
+  >
+</p>
 
-StatusHD is an experimental native Android student project for preparing photos
-and videos for manual sharing through Android applications such as WhatsApp.
+<h1 align="center">StatusHD</h1>
 
-> StatusHD prepares media locally with the goal of reducing visible quality loss
-> during status uploads while keeping media selection, Gallery publication, and
-> sharing under the user’s control.
+<p align="center">
+  <strong>Private, on-device photo and video preparation for Android.</strong>
+</p>
 
-## Project status
+<p align="center">
+  Prepare cleaner, correctly sized, share-ready media while keeping processing
+  on the device.
+</p>
 
-StatusHD is a working student project and remains experimental.
+<p align="center">
+  <img src="https://img.shields.io/badge/Android-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android">
+  <img src="https://img.shields.io/badge/Kotlin-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin">
+  <img src="https://img.shields.io/badge/Jetpack%20Compose-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose">
+  <img src="https://img.shields.io/badge/Material%203-6750A4?style=flat-square&logo=materialdesign&logoColor=white" alt="Material 3">
+  <img src="https://img.shields.io/badge/minSdk-29-1F6FEB?style=flat-square" alt="Minimum SDK 29">
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-Apache%202.0-0A7EA4?style=flat-square" alt="Apache License 2.0">
+  </a>
+  <img src="https://img.shields.io/badge/JVM%20Tests-198%20passed-2E7D32?style=flat-square" alt="198 JVM tests passed">
+  <img src="https://img.shields.io/badge/Instrumentation-134%20passed-2E7D32?style=flat-square" alt="134 Android instrumentation tests passed">
+  <a href="https://github.com/vinojanlk/StatusHD/releases/tag/v0.1.0-alpha.1">
+    <img src="https://img.shields.io/badge/Release-v0.1.0--alpha.1-B26A00?style=flat-square" alt="StatusHD v0.1.0 alpha release">
+  </a>
+</p>
 
-It is not a production-quality media editor. Output quality, processing time,
-storage behavior, and the treatment of shared media can vary depending on:
+<p align="center">
+  <a href="https://github.com/vinojanlk/StatusHD/releases/download/v0.1.0-alpha.1/StatusHD-v0.1.0-alpha.1.apk"><strong>Download alpha APK</strong></a>
+  &nbsp;&middot;&nbsp;
+  <a href="https://github.com/vinojanlk/StatusHD/releases/tag/v0.1.0-alpha.1">Release notes</a>
+  &nbsp;&middot;&nbsp;
+  <a href="docs/architecture/architecture.md">Architecture</a>
+  &nbsp;&middot;&nbsp;
+  <a href="https://github.com/vinojanlk/StatusHD/issues">Report an issue</a>
+</p>
 
-- the source media,
-- the Android device,
-- available storage and memory,
-- the selected processing mode,
-- the receiving application,
-- and the receiving application’s current compression behavior.
+> **Alpha release:** StatusHD v0.1.0-alpha.1 is an early public build.
+> Physical-device validation across Android OEM implementations remains in
+> progress.
 
-StatusHD cannot control or guarantee how WhatsApp or another application
-recompresses uploaded media.
+---
 
-## Features
+## Why StatusHD?
 
-### Video preparation
+Messaging platforms can re-encode oversized photos and long videos in
+unpredictable ways. StatusHD gives users control over media preparation before
+sharing.
 
-StatusHD supports two video-processing modes.
+- **Dimensions and aspect ratio:** Scales oversized media to status-friendly
+  targets while preserving the original proportions.
+- **No-upscale policy:** Smaller images are not artificially enlarged.
+- **Quality modes:** Offers explicit choices for preserving detail or reducing
+  file size.
+- **Video segmentation:** Prepares longer videos as ordered 30-second or
+  60-second parts.
+- **Storage readiness:** Checks internal temporary storage and shared-media
+  capacity before demanding jobs begin.
+- **Organized outputs:** Publishes shareable copies through Android MediaStore
+  while leaving source files untouched.
+- **Private execution:** Photo and video preparation happens locally on the
+  device.
 
-#### Full HD Detail
+StatusHD prepares a cleaner and more predictable source before the receiving
+platform applies its own delivery rules.
 
-- Targets a `1080 × 1920` portrait output profile
-- Targets a `1920 × 1080` landscape output profile
-- Uses H.264 video encoding
-- Splits longer output into parts of up to 30 seconds
-- Prioritizes additional visual detail
+---
 
-#### HD Longer
+## Product showcase
 
-- Targets a `720 × 1280` portrait output profile
-- Targets a `1280 × 720` landscape output profile
-- Uses H.264 video encoding
-- Splits longer output into parts of up to 60 seconds
-- Produces fewer parts for longer videos
+<p align="center">
+  <img src="docs/images/flow-deck-video.png" width="31%" alt="StatusHD Video Flow Deck with Full HD Detail and HD Longer modes">
+  <img src="docs/images/flow-deck-photo.png" width="31%" alt="StatusHD Photo Flow Deck with quality modes and Batch Photo entry">
+  <img src="docs/images/saved-folder-connection.png" width="31%" alt="StatusHD Saved screen with user-authorized folder connection">
+</p>
 
-The selected-video screen displays an estimated part count based on the source
-duration and the selected mode. This is a segment-count estimate, not an
-estimate of output size or processing time.
+<p align="center">
+  <em>Flow Deck workspaces for Video, Photo, and user-authorized Saved-folder access.</em>
+</p>
 
-#### Preserve Original
+<p align="center">
+  <img src="docs/images/pixel-laundry.png" width="31%" alt="Pixel Laundry video-processing artwork">
+  <img src="docs/images/recent-creations.png" width="31%" alt="Recent Creations showing locally prepared outputs">
+  <img src="docs/images/dark-theme.png" width="31%" alt="StatusHD Flow Deck in Dark appearance">
+</p>
 
-When the source video already fits the selected profile’s duration, dimensions,
-and reported bitrate conditions, StatusHD may copy the source without
-transcoding it.
+<p align="center">
+  <em>Real processing progress, bounded local history, and adaptive appearance.</em>
+</p>
 
-Preserve Original is an automatic optimization. It is not a separate
-user-selectable quality mode.
+---
 
-### Video processing controls
+## What StatusHD prepares
 
-- Video selection through Android Photo Picker
-- Persistent **Prepare video** action
-- Background processing through AndroidX WorkManager
-- Foreground notification while processing
-- Current progress reporting
-- User-requested cancellation
-- Automatic segment creation for longer videos
-- Publication of completed MP4 files through MediaStore
-- Output destination: `Movies/HDStatus`
+### Video
 
-### Video sharing
+- **Full HD Detail:** 1080p output with up to 30-second parts.
+- **HD Longer:** 720p output with up to 60-second parts.
+- Ordered multi-part preparation for longer videos.
+- Android Sharesheet support for individual parts and groups.
+- Foreground WorkManager processing with real progress updates.
+- **Pixel Laundry** processing artwork driven by actual progress.
+- Storage preflight before processing starts.
+- Background continuation with explicit navigation confirmation.
 
-Completed video parts can be shared manually through the Android Sharesheet.
+### Photo
 
-StatusHD supports:
+- **Status HD:** JPEG quality 90 for stronger detail retention.
+- **Smaller File:** JPEG quality 80 for reduced output size.
+- Aspect-ratio preservation.
+- Strict no-upscale behavior.
+- Single-photo preparation.
+- **Batch Photo** queue for 2–10 photos.
+- Stop-after-current control.
+- Typed failure and retry handling.
+- Direct publication through Android MediaStore.
 
-- sharing one completed video part,
-- sharing individual parts separately,
-- and sharing multiple completed parts together.
+### Private workflow
 
-One part uses `ACTION_SEND`. Multiple parts use `ACTION_SEND_MULTIPLE` with
-ordered MediaStore content URIs and temporary read permission.
-
-StatusHD does not automatically send media, control WhatsApp, or hardcode a
-specific receiving application.
-
-### Photo preparation
-
-StatusHD supports JPEG photo preparation with two quality modes.
-
-#### Status HD
-
-- JPEG quality 90
-- Fits portrait and square photos within `1080 × 1920`
-- Fits landscape photos within `1920 × 1080`
-- Preserves aspect ratio
-- Does not crop, stretch, or upscale
-
-#### Smaller File
-
-- JPEG quality 80
-- Uses the same dimension and aspect-ratio rules
-- Produces a smaller file in many cases, depending on the source image
-
-Single-photo outputs are published to:
-
-```text
-Pictures/StatusHD
+- Local, on-device processing.
+- Android system
