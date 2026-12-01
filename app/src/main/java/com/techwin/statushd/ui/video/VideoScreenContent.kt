@@ -9,6 +9,7 @@ import android.provider.OpenableColumns
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -16,14 +17,45 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,7 +67,23 @@ import androidx.compose.ui.unit.dp
 import com.techwin.statushd.QualityMode
 import com.techwin.statushd.VideoSharingHelper
 import com.techwin.statushd.VideoViewModel
-import com.techwin.statushd.ui.components.*
+import com.techwin.statushd.ui.components.EmptyState
+import com.techwin.statushd.ui.components.FlowDeckDestination
+import com.techwin.statushd.ui.components.FlowDeckHeader
+import com.techwin.statushd.ui.components.FlowDeckMotion
+import com.techwin.statushd.ui.components.FlowDeckPolicy
+import com.techwin.statushd.ui.components.MediaInfoCard
+import com.techwin.statushd.ui.components.ModeSelectionRail
+import com.techwin.statushd.ui.components.PixelLaundryArtwork
+import com.techwin.statushd.ui.components.PixelLaundryPolicy
+import com.techwin.statushd.ui.components.PrivacyStrip
+import com.techwin.statushd.ui.components.ReadyMediaDock
+import com.techwin.statushd.ui.components.RecentCreationRibbonItem
+import com.techwin.statushd.ui.components.RecentCreationsRibbon
+import com.techwin.statushd.ui.components.StatusPrimaryButton
+import com.techwin.statushd.ui.components.StorageLowWarningBanner
+import com.techwin.statushd.ui.components.StoragePreflightDialog
+import com.techwin.statushd.ui.components.rememberFlowDeckReducedMotion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -50,12 +98,18 @@ data class VideoPartMetadata(
 )
 
 @Composable
-fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) {
+fun VideoScreenContent(
+    viewModel: VideoViewModel,
+    paddingValues: PaddingValues,
+    recentRibbonItems: List<RecentCreationRibbonItem> = emptyList(),
+    onOpenRecentCreations: () -> Unit = {}
+) {
     val uiState by viewModel.uiState.collectAsState()
     val preflightPrompt by viewModel.preflightPrompt.collectAsState()
     val isCheckingStorage by viewModel.isCheckingStorage.collectAsState()
     val lowStorageWarning by viewModel.lowStorageWarning.collectAsState()
     val context = LocalContext.current
+    val reducedMotion = rememberFlowDeckReducedMotion()
 
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -81,7 +135,7 @@ fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) 
                     height = tmp
                 }
                 viewModel.selectVideo(it, durStr?.toLongOrNull() ?: 0L, width, height, bitKbps)
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 Toast.makeText(context, "The selected video could not be read.", Toast.LENGTH_SHORT).show()
             } finally {
                 try { retriever.release() } catch (_: Exception) {}
@@ -169,34 +223,37 @@ fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) 
         }
     }
 
+    val expectedParts = VideoSharingHelper.calculatePartCount(uiState.durationMs, uiState.selectedMode.splitTime)
+    val selectedBadge = if (uiState.selectedMode == QualityMode.FULL_HD) "1080p" else "720p"
+    val dockSubtitle = buildString {
+        if (uiState.width > 0 && uiState.height > 0) {
+            append("${uiState.width} × ${uiState.height}")
+        }
+        if (uiState.durationMs > 0) {
+            if (isNotEmpty()) append(" • ")
+            append("${uiState.durationMs / 1000}s")
+        }
+        if (expectedParts > 0) {
+            if (isNotEmpty()) append(" • ")
+            append("$expectedParts ${if (expectedParts == 1) "part" else "parts"}")
+        }
+    }
+
     Scaffold(
         bottomBar = {
-            if (showPersistentBar) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = paddingValues.calculateBottomPadding()),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 2.dp
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 12.dp)
-                        ) {
-                            StatusPrimaryButton(
-                                text = "Prepare video",
-                                enabled = !isCheckingStorage,
-                                onClick = { viewModel.startProcessing() },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                }
-            }
+            ReadyMediaDock(
+                visible = showPersistentBar,
+                previewModel = uiState.selectedVideoUri,
+                fallbackIcon = Icons.Default.Videocam,
+                title = "Selected Video",
+                subtitle = dockSubtitle,
+                modeBadge = selectedBadge,
+                actionLabel = "Prepare video",
+                actionEnabled = !isCheckingStorage,
+                onActionClick = { viewModel.startProcessing() },
+                bottomPadding = paddingValues.calculateBottomPadding(),
+                reducedMotion = reducedMotion
+            )
         },
         containerColor = Color.Transparent
     ) { innerPadding ->
@@ -205,10 +262,11 @@ fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) 
         } else {
             paddingValues.calculateBottomPadding() + 24.dp
         }
+        val stateTransitionMs = FlowDeckMotion.resolveDuration(FlowDeckMotion.QUICK_MS, reducedMotion)
 
         AnimatedContent(
             targetState = Triple(hasSelection, isProcessing, isSuccess),
-            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) },
+            transitionSpec = { fadeIn(tween(stateTransitionMs)) togetherWith fadeOut(tween(stateTransitionMs)) },
             label = "VideoStateTransition"
         ) { (selected, processing, success) ->
             Column(
@@ -216,12 +274,12 @@ fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) 
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(
-                        top = paddingValues.calculateTopPadding() + 20.dp,
+                        top = paddingValues.calculateTopPadding() + 16.dp,
                         start = 20.dp,
                         end = 20.dp,
                         bottom = contentBottomPadding
                     ),
-                verticalArrangement = Arrangement.spacedBy(24.dp)
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 when {
                     processing -> {
@@ -330,7 +388,6 @@ fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) 
                     }
 
                     success -> {
-                        val expectedParts = VideoSharingHelper.calculatePartCount(uiState.durationMs, uiState.selectedMode.splitTime)
                         val isPartialSuccess = expectedParts > 0 && uiState.completedUris.size < expectedParts
 
                         if (isPartialSuccess) {
@@ -352,7 +409,7 @@ fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) 
                                     if (intent != null) {
                                         try {
                                             context.startActivity(intent)
-                                        } catch (e: Exception) {
+                                        } catch (_: Exception) {
                                             Toast.makeText(context, "No sharing app found", Toast.LENGTH_SHORT).show()
                                         }
                                     }
@@ -361,7 +418,9 @@ fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) 
 
                             OutlinedButton(
                                 onClick = { openGallery(context) },
-                                modifier = Modifier.fillMaxWidth().height(50.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 50.dp)
                             ) {
                                 Text("Open Gallery")
                             }
@@ -371,7 +430,9 @@ fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) 
                                     viewModel.clearError()
                                     viewModel.startProcessing()
                                 },
-                                modifier = Modifier.fillMaxWidth().height(50.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 50.dp)
                             ) {
                                 Text("Try again")
                             }
@@ -397,7 +458,7 @@ fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) 
                                         if (intent != null) {
                                             try {
                                                 context.startActivity(intent)
-                                            } catch (e: Exception) {
+                                            } catch (_: Exception) {
                                                 Toast.makeText(context, "No sharing app found", Toast.LENGTH_SHORT).show()
                                             }
                                         }
@@ -417,7 +478,7 @@ fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) 
                                         if (intent != null) {
                                             try {
                                                 context.startActivity(intent)
-                                            } catch (e: Exception) {
+                                            } catch (_: Exception) {
                                                 Toast.makeText(context, "No sharing app found", Toast.LENGTH_SHORT).show()
                                             }
                                         }
@@ -435,8 +496,8 @@ fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) 
                         partMetadataList.forEach { part ->
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                             ) {
                                 Column(
@@ -461,10 +522,11 @@ fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) 
                                                 try {
                                                     val shareIntent = VideoSharingHelper.createSinglePartShareIntent(part.uri)
                                                     context.startActivity(shareIntent)
-                                                } catch (e: Exception) {
+                                                } catch (_: Exception) {
                                                     Toast.makeText(context, "No sharing app found", Toast.LENGTH_SHORT).show()
                                                 }
                                             },
+                                            modifier = Modifier.heightIn(min = 48.dp),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                             shape = RoundedCornerShape(12.dp)
                                         ) {
@@ -507,16 +569,16 @@ fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) 
                         OutlinedButton(
                             onClick = {
                                 launcher.launch(
-                                    androidx.activity.result.PickVisualMediaRequest(
-                                        ActivityResultContracts.PickVisualMedia.VideoOnly
-                                    )
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
                                 )
                             },
-                            modifier = Modifier.fillMaxWidth().height(50.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
                         ) {
                             Text("Choose another video")
                         }
-                        Spacer(modifier = Modifier.height(32.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
                     }
 
                     selected -> {
@@ -530,76 +592,52 @@ fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) 
                             isVideo = true
                         )
 
-                        Text(
-                            text = "Choose your output",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-
-                        val fullHdParts = VideoSharingHelper.calculatePartCount(uiState.durationMs, QualityMode.FULL_HD.splitTime)
-                        val hdLongParts = VideoSharingHelper.calculatePartCount(uiState.durationMs, QualityMode.HD_LONG.splitTime)
-
-                        QualityOptionCard(
-                            title = "Full HD Detail",
-                            badgeText = "1080p",
-                            primaryText = "More detail",
-                            secondaryText = "Up to 30 sec per part",
-                            tertiaryText = if (uiState.selectedMode == QualityMode.FULL_HD) {
-                                "Estimated output: $fullHdParts ${if (fullHdParts == 1) "part" else "parts"}"
-                            } else "",
-                            icon = Icons.Default.HighQuality,
-                            accentColor = MaterialTheme.colorScheme.primary,
-                            isSelected = uiState.selectedMode == QualityMode.FULL_HD,
-                            onClick = { viewModel.setMode(QualityMode.FULL_HD) }
-                        )
-
-                        QualityOptionCard(
-                            title = "HD Longer",
-                            badgeText = "720p",
-                            primaryText = "Fewer parts",
-                            secondaryText = "Up to 60 sec per part",
-                            tertiaryText = if (uiState.selectedMode == QualityMode.HD_LONG) {
-                                "Estimated output: $hdLongParts ${if (hdLongParts == 1) "part" else "parts"}"
-                            } else "",
-                            icon = Icons.Default.Speed,
-                            accentColor = MaterialTheme.colorScheme.secondary,
-                            isSelected = uiState.selectedMode == QualityMode.HD_LONG,
-                            onClick = { viewModel.setMode(QualityMode.HD_LONG) }
+                        ModeSelectionRail(
+                            sectionTitle = "Choose your output",
+                            options = FlowDeckPolicy.videoModeOptions(
+                                selectedMode = uiState.selectedMode,
+                                durationMs = uiState.durationMs
+                            ),
+                            iconForOption = { mode ->
+                                if (mode == QualityMode.FULL_HD) Icons.Default.HighQuality else Icons.Default.Speed
+                            },
+                            onSelect = { mode -> viewModel.setMode(mode) },
+                            reducedMotion = reducedMotion
                         )
 
                         OutlinedButton(
                             onClick = {
                                 launcher.launch(
-                                    androidx.activity.result.PickVisualMediaRequest(
-                                        ActivityResultContracts.PickVisualMedia.VideoOnly
-                                    )
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
                                 )
                             },
-                            modifier = Modifier.fillMaxWidth().height(50.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
                         ) {
                             Text("Choose another video")
                         }
                     }
 
                     else -> {
-                        StatusHeroCard(
-                            badgeText = "VIDEO STATUS",
-                            title = "Make every frame count",
-                            description = "Prepare and split an existing video while keeping more visible detail.",
-                            gradientColors = listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.8f), MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)),
-                            buttonText = "Choose video",
-                            buttonIcon = Icons.Default.VideoLibrary,
-                            onButtonClick = {
+                        FlowDeckHeader(
+                            state = FlowDeckPolicy.headerStateFor(FlowDeckDestination.VIDEO),
+                            actionIcon = Icons.Default.VideoLibrary,
+                            onActionClick = {
                                 launcher.launch(
-                                    androidx.activity.result.PickVisualMediaRequest(
-                                        ActivityResultContracts.PickVisualMedia.VideoOnly
-                                    )
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
                                 )
                             },
-                            graphicContent = {
-                                VideoHeroGraphic()
-                            }
+                            reducedMotion = reducedMotion
                         )
+
+                        if (recentRibbonItems.isNotEmpty()) {
+                            RecentCreationsRibbon(
+                                items = recentRibbonItems,
+                                onSeeAll = onOpenRecentCreations,
+                                onItemClick = { onOpenRecentCreations() }
+                            )
+                        }
 
                         PrivacyStrip(
                             icon = Icons.Default.Lock,
@@ -607,37 +645,20 @@ fun VideoScreenContent(viewModel: VideoViewModel, paddingValues: PaddingValues) 
                             subtitle = "Processing happens on this device."
                         )
 
-                        Text(
-                            text = "Choose your output",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground
+                        ModeSelectionRail(
+                            sectionTitle = "Choose your output",
+                            options = FlowDeckPolicy.videoModeOptions(
+                                selectedMode = uiState.selectedMode,
+                                durationMs = 0L
+                            ),
+                            iconForOption = { mode ->
+                                if (mode == QualityMode.FULL_HD) Icons.Default.HighQuality else Icons.Default.Speed
+                            },
+                            onSelect = { mode -> viewModel.setMode(mode) },
+                            reducedMotion = reducedMotion
                         )
 
-                        QualityOptionCard(
-                            title = "Full HD Detail",
-                            badgeText = "1080p",
-                            primaryText = "Best for fine detail",
-                            secondaryText = "30-second parts",
-                            tertiaryText = "",
-                            icon = Icons.Default.HighQuality,
-                            accentColor = MaterialTheme.colorScheme.primary,
-                            isSelected = true,
-                            onClick = { }
-                        )
-
-                        QualityOptionCard(
-                            title = "HD Longer",
-                            badgeText = "720p",
-                            primaryText = "Best for fewer parts",
-                            secondaryText = "60-second parts",
-                            tertiaryText = "",
-                            icon = Icons.Default.Speed,
-                            accentColor = MaterialTheme.colorScheme.secondary,
-                            isSelected = false,
-                            onClick = { }
-                        )
-
-                        Spacer(modifier = Modifier.height(32.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
                     }
                 }
             }

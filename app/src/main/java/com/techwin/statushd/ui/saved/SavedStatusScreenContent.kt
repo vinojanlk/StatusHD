@@ -12,19 +12,58 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,9 +71,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -48,7 +84,16 @@ import com.techwin.statushd.feature.status.SavedStatusViewModel
 import com.techwin.statushd.feature.status.StatusMediaItem
 import com.techwin.statushd.feature.status.StatusMediaType
 import com.techwin.statushd.ui.components.ErrorCard
+import com.techwin.statushd.ui.components.FlowDeckDestination
+import com.techwin.statushd.ui.components.FlowDeckHeader
+import com.techwin.statushd.ui.components.FlowDeckMotion
+import com.techwin.statushd.ui.components.FlowDeckPolicy
+import com.techwin.statushd.ui.components.SavedConnectedBar
+import com.techwin.statushd.ui.components.SavedDisconnectedPortalCard
+import com.techwin.statushd.ui.components.SavedExpiredPortalCard
+import com.techwin.statushd.ui.components.SavedPortalVisualState
 import com.techwin.statushd.ui.components.StatusPrimaryButton
+import com.techwin.statushd.ui.components.rememberFlowDeckReducedMotion
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -63,6 +108,7 @@ fun SavedStatusScreenContent(
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val reducedMotion = rememberFlowDeckReducedMotion()
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -88,9 +134,11 @@ fun SavedStatusScreenContent(
         }
     }
 
+    val stateTransitionMs = FlowDeckMotion.resolveDuration(FlowDeckMotion.QUICK_MS, reducedMotion)
+
     AnimatedContent(
         targetState = uiState,
-        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) },
+        transitionSpec = { fadeIn(tween(stateTransitionMs)) togetherWith fadeOut(tween(stateTransitionMs)) },
         label = "SavedStatusTransition"
     ) { state ->
         Column(
@@ -98,13 +146,34 @@ fun SavedStatusScreenContent(
         ) {
             when (state) {
                 SavedStatusUiState.Loading -> {
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(paddingValues),
-                        contentAlignment = Alignment.Center
+                            .padding(
+                                top = paddingValues.calculateTopPadding() + 16.dp,
+                                start = 20.dp,
+                                end = 20.dp,
+                                bottom = paddingValues.calculateBottomPadding() + 24.dp
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(24.dp)
                     ) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        FlowDeckHeader(
+                            state = FlowDeckPolicy.headerStateFor(
+                                destination = FlowDeckDestination.SAVED,
+                                savedPortalState = SavedPortalVisualState.LOADING
+                            ),
+                            actionIcon = null,
+                            onActionClick = {},
+                            reducedMotion = reducedMotion
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
 
@@ -114,151 +183,64 @@ fun SavedStatusScreenContent(
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
                             .padding(
-                                top = paddingValues.calculateTopPadding() + 20.dp,
+                                top = paddingValues.calculateTopPadding() + 16.dp,
                                 start = 20.dp,
                                 end = 20.dp,
                                 bottom = paddingValues.calculateBottomPadding() + 24.dp
                             ),
                         verticalArrangement = Arrangement.spacedBy(20.dp)
                     ) {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .semantics {
-                                    this[SemanticsProperties.Text] = listOf(AnnotatedString("Keep a copy of viewed media"))
-                                },
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        FlowDeckHeader(
+                            state = FlowDeckPolicy.headerStateFor(
+                                destination = FlowDeckDestination.SAVED,
+                                savedPortalState = SavedPortalVisualState.DISCONNECTED
                             ),
-                            shape = RoundedCornerShape(24.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(24.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                Text(
-                                    text = "Connect status folder",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                                Text(
-                                    text = "Choose the folder where your messaging app stores viewed status media.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Button(
-                                    onClick = { treeLauncher.launch(null) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 48.dp),
-                                    shape = RoundedCornerShape(16.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.FolderOpen,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Choose folder",
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                }
-                                Text(
-                                    text = "You only grant access to the folder you select.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.weight(1f, fill = false))
-
-                        Text(
-                            text = "Save only media you own or have permission to keep.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = TextAlign.Center
+                            actionIcon = Icons.Default.FolderOpen,
+                            onActionClick = { treeLauncher.launch(null) },
+                            reducedMotion = reducedMotion
                         )
+
+                        SavedDisconnectedPortalCard()
                     }
                 }
 
                 SavedStatusUiState.PermissionLost -> {
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
                             .padding(
-                                top = paddingValues.calculateTopPadding() + 20.dp,
+                                top = paddingValues.calculateTopPadding() + 16.dp,
                                 start = 20.dp,
                                 end = 20.dp,
                                 bottom = paddingValues.calculateBottomPadding() + 24.dp
                             ),
-                        contentAlignment = Alignment.Center
+                        verticalArrangement = Arrangement.spacedBy(20.dp)
                     ) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        FlowDeckHeader(
+                            state = FlowDeckPolicy.headerStateFor(
+                                destination = FlowDeckDestination.SAVED,
+                                savedPortalState = SavedPortalVisualState.EXPIRED
                             ),
-                            shape = RoundedCornerShape(24.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Warning,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(48.dp)
-                                )
-                                Text(
-                                    text = "Folder access expired",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    textAlign = TextAlign.Center
-                                )
-                                Text(
-                                    text = "Choose the folder again to restore access.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center
-                                )
-                                Button(
-                                    onClick = { treeLauncher.launch(null) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 48.dp),
-                                    shape = RoundedCornerShape(16.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.FolderOpen,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Choose folder again",
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                }
-                            }
-                        }
+                            actionIcon = Icons.Default.FolderOpen,
+                            onActionClick = { treeLauncher.launch(null) },
+                            reducedMotion = reducedMotion
+                        )
+
+                        SavedExpiredPortalCard()
                     }
                 }
 
                 is SavedStatusUiState.FolderLoaded -> {
-                    var menuExpanded by remember { mutableStateOf(false) }
                     var showFolderDetailsDialog by remember { mutableStateOf(false) }
                     var showDisconnectDialog by remember { mutableStateOf(false) }
+
+                    val connectedHeaderState = FlowDeckPolicy.headerStateFor(
+                        destination = FlowDeckDestination.SAVED,
+                        savedPortalState = SavedPortalVisualState.CONNECTED,
+                        savedItemCount = state.items.size,
+                        isRefreshing = state.isRefreshing
+                    )
 
                     Column(
                         modifier = Modifier
@@ -269,128 +251,39 @@ fun SavedStatusScreenContent(
                                 end = 20.dp
                             )
                     ) {
-                        // Compact connection row
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant
-                            ),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    modifier = Modifier.weight(1f),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CheckCircle,
-                                        contentDescription = "Connected",
-                                        tint = Color(0xFF2E7D32),
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Column {
-                                        Text(
-                                            text = "Folder connected",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onBackground
-                                        )
-                                        if (state.items.isNotEmpty()) {
-                                            Text(
-                                                text = "${state.items.size} ${if (state.items.size == 1) "item" else "items"}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                }
+                        SavedConnectedBar(
+                            itemCount = state.items.size,
+                            isRefreshing = state.isRefreshing,
+                            onRefresh = { viewModel.refreshItems(isUserInitiated = true) },
+                            onChangeFolder = { treeLauncher.launch(null) },
+                            onShowDetails = { showFolderDetailsDialog = true },
+                            onDisconnect = { showDisconnectDialog = true }
+                        )
 
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (state.isRefreshing) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .padding(14.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            CircularProgressIndicator(
-                                                strokeWidth = 2.dp,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                    } else {
-                                        IconButton(onClick = { viewModel.refreshItems(isUserInitiated = true) }) {
-                                            Icon(
-                                                imageVector = Icons.Default.Refresh,
-                                                contentDescription = "Refresh folder",
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    }
-
-                                    Box {
-                                        IconButton(onClick = { menuExpanded = true }) {
-                                            Icon(
-                                                imageVector = Icons.Default.MoreVert,
-                                                contentDescription = "More options",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        DropdownMenu(
-                                            expanded = menuExpanded,
-                                            onDismissRequest = { menuExpanded = false },
-                                            containerColor = MaterialTheme.colorScheme.surface
-                                        ) {
-                                            DropdownMenuItem(
-                                                text = { Text("Change folder", color = MaterialTheme.colorScheme.onBackground) },
-                                                onClick = {
-                                                    menuExpanded = false
-                                                    treeLauncher.launch(null)
-                                                }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("Folder details", color = MaterialTheme.colorScheme.onBackground) },
-                                                onClick = {
-                                                    menuExpanded = false
-                                                    showFolderDetailsDialog = true
-                                                }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("Disconnect folder", color = MaterialTheme.colorScheme.error) },
-                                                onClick = {
-                                                    menuExpanded = false
-                                                    showDisconnectDialog = true
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
                         if (state.items.isEmpty()) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .verticalScroll(rememberScrollState())
-                                    .padding(top = 24.dp, bottom = paddingValues.calculateBottomPadding() + 24.dp),
+                                    .padding(bottom = paddingValues.calculateBottomPadding() + 24.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
+                                FlowDeckHeader(
+                                    state = connectedHeaderState,
+                                    actionIcon = Icons.Default.Refresh,
+                                    onActionClick = { viewModel.refreshItems(isUserInitiated = true) },
+                                    reducedMotion = reducedMotion
+                                )
+
+                                Spacer(modifier = Modifier.height(4.dp))
+
                                 Icon(
                                     imageVector = Icons.Default.SearchOff,
                                     contentDescription = null,
-                                    modifier = Modifier.size(56.dp),
+                                    modifier = Modifier.size(52.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
@@ -408,7 +301,7 @@ fun SavedStatusScreenContent(
                                     modifier = Modifier.padding(horizontal = 24.dp)
                                 )
                                 Row(
-                                    modifier = Modifier.padding(top = 8.dp),
+                                    modifier = Modifier.padding(top = 4.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Button(
@@ -430,7 +323,6 @@ fun SavedStatusScreenContent(
                                         Text("Change folder")
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text = "This folder may not contain supported status media.",
                                     style = MaterialTheme.typography.bodySmall,
@@ -446,6 +338,15 @@ fun SavedStatusScreenContent(
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                                 contentPadding = PaddingValues(bottom = paddingValues.calculateBottomPadding() + 24.dp)
                             ) {
+                                item(span = { GridItemSpan(2) }) {
+                                    FlowDeckHeader(
+                                        state = connectedHeaderState,
+                                        actionIcon = Icons.Default.Refresh,
+                                        onActionClick = { viewModel.refreshItems(isUserInitiated = true) },
+                                        reducedMotion = reducedMotion
+                                    )
+                                }
+
                                 items(state.items, key = { it.documentId }) { item ->
                                     StatusGridItem(
                                         item = item,
@@ -607,7 +508,27 @@ fun SavedStatusScreenContent(
                 }
 
                 is SavedStatusUiState.Error -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(
+                                top = paddingValues.calculateTopPadding() + 16.dp,
+                                start = 20.dp,
+                                end = 20.dp,
+                                bottom = paddingValues.calculateBottomPadding() + 24.dp
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(20.dp)
+                    ) {
+                        FlowDeckHeader(
+                            state = FlowDeckPolicy.headerStateFor(
+                                destination = FlowDeckDestination.SAVED,
+                                savedPortalState = SavedPortalVisualState.ERROR
+                            ),
+                            actionIcon = Icons.Default.Refresh,
+                            onActionClick = { viewModel.checkAndLoadFolder() },
+                            reducedMotion = reducedMotion
+                        )
                         ErrorCard(
                             message = state.message,
                             onRetry = { viewModel.checkAndLoadFolder() }
@@ -625,10 +546,13 @@ fun StatusGridItem(
     onClick: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().aspectRatio(4f/5f).clickable(onClick = onClick),
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(4f / 5f)
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             AsyncImage(
@@ -638,7 +562,6 @@ fun StatusGridItem(
                 contentScale = ContentScale.Crop
             )
 
-            // Gradient Overlay at bottom
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -651,9 +574,10 @@ fun StatusGridItem(
                     )
             )
 
-            // Badge Top Right
             Surface(
-                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp),
                 shape = RoundedCornerShape(12.dp),
                 color = Color.Black.copy(alpha = 0.7f)
             ) {
@@ -685,14 +609,15 @@ fun StatusGridItem(
                 }
             }
 
-            // Time Bottom Left
             if (item.lastModified > 0) {
                 val dateStr = SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(item.lastModified))
                 Text(
                     text = dateStr,
                     color = Color.White,
                     style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(12.dp)
                 )
             }
         }
@@ -719,12 +644,18 @@ fun StatusDetailDialog(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(24.dp).verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .padding(24.dp)
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(18.dp)).background(Color.Black),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(240.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.Black),
                     contentAlignment = Alignment.Center
                 ) {
                     AsyncImage(
@@ -795,7 +726,9 @@ fun StatusDetailDialog(
                             )
                             OutlinedButton(
                                 onClick = onOptimize,
-                                modifier = Modifier.fillMaxWidth().height(56.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(56.dp),
                                 shape = RoundedCornerShape(18.dp)
                             ) {
                                 Text("Optimize with StatusHD", style = MaterialTheme.typography.titleMedium)
