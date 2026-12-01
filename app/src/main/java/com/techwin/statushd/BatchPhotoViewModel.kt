@@ -1,8 +1,16 @@
 package com.techwin.statushd
 
 import android.app.Application
+import android.content.Context
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.techwin.statushd.feature.recent.RecentCreation
+import com.techwin.statushd.feature.recent.RecentCreationAvailability
+import com.techwin.statushd.feature.recent.RecentCreationMediaType
+import com.techwin.statushd.feature.recent.RecentCreationOrigin
+import com.techwin.statushd.feature.recent.RecentCreationsMetadataReader
+import com.techwin.statushd.feature.recent.RecentCreationsRepository
 import com.techwin.statushd.storage.AndroidSourceSizeProvider
 import com.techwin.statushd.storage.AvailableStorageProvider
 import com.techwin.statushd.storage.PhotoEstimateInput
@@ -13,6 +21,7 @@ import com.techwin.statushd.storage.StoragePreflightChecker
 import com.techwin.statushd.storage.StoragePreflightGate
 import com.techwin.statushd.storage.StoragePreflightPrompt
 import com.techwin.statushd.storage.StoragePreflightTestHooks
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +39,9 @@ class BatchPhotoPreflightController(
     private val runner: BatchPhotoRunner,
     private val sourceSizeProvider: SourceSizeProvider,
     storagePreflightChecker: StoragePreflightChecker,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val context: Context? = null,
+    private val recentCreationsRepository: RecentCreationsRepository? = null
 ) {
     private val _snapshot = MutableStateFlow<BatchPhotoQueueSnapshot?>(null)
     val snapshot: StateFlow<BatchPhotoQueueSnapshot?> = _snapshot.asStateFlow()
@@ -55,6 +66,56 @@ class BatchPhotoPreflightController(
             _snapshot.value = newSnapshot
             if (newSnapshot.state == BatchState.Finished) {
                 preflightGate.clearWarning()
+                recordFinishedBatch(newSnapshot)
+            }
+        }
+    }
+
+    private fun recordFinishedBatch(snapshot: BatchPhotoQueueSnapshot) {
+        val repo = recentCreationsRepository ?: return
+        val currentContext = context ?: return
+        val doneItems = snapshot.items.filter { it.status is BatchItemStatus.Done }
+        if (doneItems.isEmpty()) return
+
+        val currentMode = _draftMode.value
+        val now = System.currentTimeMillis()
+
+        scope.launch(ioDispatcher) {
+            try {
+                val creations = doneItems.mapIndexed { index, item ->
+                    val done = item.status as BatchItemStatus.Done
+                    val uriStr = done.outputData.outputIdentifier
+                    val parsedUri = uriStr.toUri()
+                    val metadata = RecentCreationsMetadataReader.readPhotoMetadata(
+                        context = currentContext,
+                        uri = parsedUri,
+                        knownWidth = done.outputData.outputWidth,
+                        knownHeight = done.outputData.outputHeight,
+                        knownSize = done.outputData.outputSize
+                    )
+                    RecentCreation(
+                        id = RecentCreation.generateId(uriStr),
+                        outputUri = uriStr,
+                        mediaType = RecentCreationMediaType.PHOTO,
+                        origin = RecentCreationOrigin.BATCH_PHOTO,
+                        outputMode = currentMode.name,
+                        mimeType = metadata.mimeType ?: "image/jpeg",
+                        displayName = metadata.displayName,
+                        sizeBytes = metadata.sizeBytes ?: done.outputData.outputSize,
+                        width = metadata.width ?: done.outputData.outputWidth,
+                        height = metadata.height ?: done.outputData.outputHeight,
+                        durationMs = null,
+                        videoPartIndex = null,
+                        videoPartCount = null,
+                        createdAtEpochMs = now + index,
+                        availability = RecentCreationAvailability.AVAILABLE
+                    )
+                }
+                repo.recordAllIfAbsent(creations)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                // Secondary bookkeeping never alters UI state or batch outcome
             }
         }
     }
@@ -149,7 +210,8 @@ class BatchPhotoViewModel @JvmOverloads constructor(
     availableStorageProvider: AvailableStorageProvider = StoragePreflightTestHooks.resolveStorageProvider(application),
     sourceSizeProvider: SourceSizeProvider = AndroidSourceSizeProvider(application),
     preparer: PhotoPreparer = AndroidPhotoPreparer(PhotoProcessor(application)),
-    ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    recentCreationsRepository: RecentCreationsRepository = RecentCreationsRepository.getInstance(application)
 ) : AndroidViewModel(application) {
 
     private val controller = BatchPhotoPreflightController(
@@ -157,7 +219,9 @@ class BatchPhotoViewModel @JvmOverloads constructor(
         runner = BatchPhotoRunner(preparer),
         sourceSizeProvider = sourceSizeProvider,
         storagePreflightChecker = StoragePreflightChecker(availableStorageProvider),
-        ioDispatcher = ioDispatcher
+        ioDispatcher = ioDispatcher,
+        context = application,
+        recentCreationsRepository = recentCreationsRepository
     )
 
     val snapshot: StateFlow<BatchPhotoQueueSnapshot?> = controller.snapshot

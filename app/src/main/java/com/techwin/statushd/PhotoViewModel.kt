@@ -4,6 +4,12 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.techwin.statushd.feature.recent.RecentCreation
+import com.techwin.statushd.feature.recent.RecentCreationAvailability
+import com.techwin.statushd.feature.recent.RecentCreationMediaType
+import com.techwin.statushd.feature.recent.RecentCreationOrigin
+import com.techwin.statushd.feature.recent.RecentCreationsMetadataReader
+import com.techwin.statushd.feature.recent.RecentCreationsRepository
 import com.techwin.statushd.storage.AndroidSourceSizeProvider
 import com.techwin.statushd.storage.AvailableStorageProvider
 import com.techwin.statushd.storage.PhotoEstimateInput
@@ -14,6 +20,7 @@ import com.techwin.statushd.storage.StoragePreflightChecker
 import com.techwin.statushd.storage.StoragePreflightGate
 import com.techwin.statushd.storage.StoragePreflightPrompt
 import com.techwin.statushd.storage.StoragePreflightTestHooks
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -85,7 +92,8 @@ class PhotoViewModel @JvmOverloads constructor(
     availableStorageProvider: AvailableStorageProvider = StoragePreflightTestHooks.resolveStorageProvider(application),
     private val sourceSizeProvider: SourceSizeProvider = AndroidSourceSizeProvider(application),
     private val processorGateway: PhotoProcessorGateway = DefaultPhotoProcessorGateway(PhotoProcessor(application)),
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val recentCreationsRepository: RecentCreationsRepository = RecentCreationsRepository.getInstance(application)
 ) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow<PhotoUiState>(PhotoUiState.Idle)
@@ -208,6 +216,37 @@ class PhotoViewModel @JvmOverloads constructor(
                             outputHeight = result.outputHeight,
                             outputSize = result.outputSize
                         )
+                        viewModelScope.launch(ioDispatcher) {
+                            try {
+                                val metadata = RecentCreationsMetadataReader.readPhotoMetadata(
+                                    context = getApplication(),
+                                    uri = result.outputUri,
+                                    knownWidth = result.outputWidth,
+                                    knownHeight = result.outputHeight,
+                                    knownSize = result.outputSize
+                                )
+                                val entry = RecentCreation(
+                                    id = RecentCreation.generateId(result.outputUri.toString()),
+                                    outputUri = result.outputUri.toString(),
+                                    mediaType = RecentCreationMediaType.PHOTO,
+                                    origin = RecentCreationOrigin.SINGLE_PHOTO,
+                                    outputMode = mode.name,
+                                    mimeType = metadata.mimeType ?: "image/jpeg",
+                                    displayName = metadata.displayName,
+                                    sizeBytes = metadata.sizeBytes ?: result.outputSize,
+                                    width = metadata.width ?: result.outputWidth,
+                                    height = metadata.height ?: result.outputHeight,
+                                    durationMs = null,
+                                    videoPartIndex = null,
+                                    videoPartCount = null,
+                                    createdAtEpochMs = System.currentTimeMillis(),
+                                    availability = RecentCreationAvailability.AVAILABLE
+                                )
+                                recentCreationsRepository.record(entry)
+                            } catch (cancellation: CancellationException) {
+                                throw cancellation
+                            } catch (_: Exception) {}
+                        }
                     }
                     is PhotoProcessingResult.Failure -> {
                         preflightGate.clearWarning()

@@ -1,6 +1,7 @@
 package com.techwin.statushd.ui
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MovieFilter
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -37,6 +39,7 @@ import com.techwin.statushd.ui.components.VinojanSignaturePlate
 import com.techwin.statushd.ui.components.ThemeModeOrb
 import com.techwin.statushd.ui.photo.BatchPhotoScreenContent
 import com.techwin.statushd.ui.photo.PhotoScreenContent
+import com.techwin.statushd.ui.recent.RecentCreationsScreen
 import com.techwin.statushd.ui.saved.SavedStatusScreenContent
 import com.techwin.statushd.ui.theme.AppearanceViewModel
 import com.techwin.statushd.ui.video.VideoScreenContent
@@ -51,6 +54,7 @@ fun StatusHdApp(
     appearanceViewModel: AppearanceViewModel = viewModel()
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(0) }
+    var showRecentCreations by rememberSaveable { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
     var isBatchActive by rememberSaveable { mutableStateOf(false) }
     var pendingNavigationTab by remember { mutableStateOf<Int?>(null) }
@@ -68,8 +72,16 @@ fun StatusHdApp(
         }
     }
 
-    Scaffold(
-        topBar = {
+    if (showRecentCreations) {
+        BackHandler(enabled = true) {
+            showRecentCreations = false
+        }
+        RecentCreationsScreen(
+            onBack = { showRecentCreations = false }
+        )
+    } else {
+        Scaffold(
+            topBar = {
             TopAppBar(
                 title = {
                     Column {
@@ -101,6 +113,16 @@ fun StatusHdApp(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = { showRecentCreations = true },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.History,
+                            contentDescription = "Recent creations",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     ThemeModeOrb(
                         selectedMode = currentThemeMode,
                         onSelectMode = { mode -> appearanceViewModel.setThemeMode(mode) }
@@ -283,4 +305,5 @@ fun StatusHdApp(
             }
         }
     }
+}
 }

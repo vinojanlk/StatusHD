@@ -10,6 +10,12 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import com.techwin.statushd.feature.recent.RecentCreation
+import com.techwin.statushd.feature.recent.RecentCreationAvailability
+import com.techwin.statushd.feature.recent.RecentCreationMediaType
+import com.techwin.statushd.feature.recent.RecentCreationOrigin
+import com.techwin.statushd.feature.recent.RecentCreationsMetadataReader
+import com.techwin.statushd.feature.recent.RecentCreationsRepository
 import com.techwin.statushd.storage.AndroidSourceSizeProvider
 import com.techwin.statushd.storage.AvailableStorageProvider
 import com.techwin.statushd.storage.SourceSizeProvider
@@ -20,7 +26,10 @@ import com.techwin.statushd.storage.StoragePreflightGate
 import com.techwin.statushd.storage.StoragePreflightPrompt
 import com.techwin.statushd.storage.StoragePreflightTestHooks
 import com.techwin.statushd.storage.VideoEstimateInput
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -151,7 +160,9 @@ class VideoViewModel @JvmOverloads constructor(
     application: Application,
     availableStorageProvider: AvailableStorageProvider = StoragePreflightTestHooks.resolveStorageProvider(application),
     sourceSizeProvider: SourceSizeProvider = AndroidSourceSizeProvider(application),
-    private val workScheduler: VideoWorkScheduler = WorkManagerVideoWorkScheduler(WorkManager.getInstance(application))
+    private val workScheduler: VideoWorkScheduler = WorkManagerVideoWorkScheduler(WorkManager.getInstance(application)),
+    private val recentCreationsRepository: RecentCreationsRepository = RecentCreationsRepository.getInstance(application),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(UiState())
@@ -179,12 +190,51 @@ class VideoViewModel @JvmOverloads constructor(
                     WorkInfo.State.SUCCEEDED -> {
                         preflightCoordinator.clearWarning()
                         val urisStrArray = workInfo.outputData.getStringArray("savedUris")
+                        val urisList = urisStrArray?.map { str -> str.toUri() } ?: emptyList()
                         _uiState.update {
                             it.copy(
                                 isProcessing = false,
                                 progress = 100,
-                                completedUris = urisStrArray?.map { str -> str.toUri() } ?: emptyList()
+                                completedUris = urisList
                             )
+                        }
+                        if (!urisStrArray.isNullOrEmpty()) {
+                            val mode = _uiState.value.selectedMode
+                            val partCount = urisStrArray.size
+                            val baseTime = System.currentTimeMillis()
+                            viewModelScope.launch(ioDispatcher) {
+                                try {
+                                    val creations = urisStrArray.mapIndexed { index, uriStr ->
+                                        val uri = uriStr.toUri()
+                                        val metadata = RecentCreationsMetadataReader.readVideoMetadata(
+                                            context = getApplication(),
+                                            uri = uri
+                                        )
+                                        RecentCreation(
+                                            id = RecentCreation.generateId(uriStr),
+                                            outputUri = uriStr,
+                                            mediaType = RecentCreationMediaType.VIDEO,
+                                            origin = RecentCreationOrigin.VIDEO,
+                                            outputMode = mode.name,
+                                            mimeType = metadata.mimeType ?: "video/mp4",
+                                            displayName = metadata.displayName,
+                                            sizeBytes = metadata.sizeBytes,
+                                            width = metadata.width,
+                                            height = metadata.height,
+                                            durationMs = metadata.durationMs,
+                                            videoPartIndex = index + 1,
+                                            videoPartCount = partCount,
+                                            createdAtEpochMs = baseTime,
+                                            availability = RecentCreationAvailability.AVAILABLE
+                                        )
+                                    }
+                                    recentCreationsRepository.recordAll(creations)
+                                } catch (cancellation: CancellationException) {
+                                    throw cancellation
+                                } catch (_: Exception) {
+                                    // Secondary bookkeeping never alters UI state
+                                }
+                            }
                         }
                     }
                     WorkInfo.State.FAILED -> {
