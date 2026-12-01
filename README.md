@@ -1,111 +1,162 @@
+<p align="center">
+  <img src="docs/images/statushd-hero.png" width="100%" alt="StatusHD Hero Banner">
+</p>
+
 # StatusHD
 
-StatusHD is an experimental native Android student project for preparing photos
-and videos for manual sharing through Android applications such as WhatsApp.
+Private, on-device media preparation for Android.
 
-> StatusHD prepares media locally with the goal of reducing visible quality loss
-> during status uploads while keeping media selection, Gallery publication, and
-> sharing under the user’s control.
+StatusHD prepares photos and videos for cleaner sharing while keeping processing on the device. It combines media preparation, Batch Photo workflows, video segmentation, storage-aware execution, Saved-folder access, and local creation history in one privacy-focused Android experience.
 
-## Project status
+![Android](https://img.shields.io/badge/Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
+![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-4285F4?style=for-the-badge&logo=android&logoColor=white)
+![Material 3](https://img.shields.io/badge/Material_3-EADDFF?style=for-the-badge)
+![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=for-the-badge)
+![Tests: 332](https://img.shields.io/badge/Tests-332_Passed-success.svg?style=for-the-badge)
 
-StatusHD is a working student project and remains experimental.
+---
 
-It is not a production-quality media editor. Output quality, processing time,
-storage behavior, and the treatment of shared media can vary depending on:
+## 📸 Screenshots
 
-- the source media,
-- the Android device,
-- available storage and memory,
-- the selected processing mode,
-- the receiving application,
-- and the receiving application’s current compression behavior.
+<p align="center">
+  <img src="docs/images/flow-deck-video.png" width="30%" alt="StatusHD Video Flow Deck">
+  <img src="docs/images/flow-deck-photo.png" width="30%" alt="StatusHD Photo Flow Deck">
+  <img src="docs/images/recent-creations.png" width="30%" alt="StatusHD Recent Creations">
+</p>
 
-StatusHD cannot control or guarantee how WhatsApp or another application
-recompresses uploaded media.
+---
 
-## Features
+## ✨ Feature Highlights
 
 ### Video preparation
-
-StatusHD supports two video-processing modes.
-
-#### Full HD Detail
-
-- Targets a `1080 × 1920` portrait output profile
-- Targets a `1920 × 1080` landscape output profile
-- Uses H.264 video encoding
-- Splits longer output into parts of up to 30 seconds
-- Prioritizes additional visual detail
-
-#### HD Longer
-
-- Targets a `720 × 1280` portrait output profile
-- Targets a `1280 × 720` landscape output profile
-- Uses H.264 video encoding
-- Splits longer output into parts of up to 60 seconds
-- Produces fewer parts for longer videos
-
-The selected-video screen displays an estimated part count based on the source
-duration and the selected mode. This is a segment-count estimate, not an
-estimate of output size or processing time.
-
-#### Preserve Original
-
-When the source video already fits the selected profile’s duration, dimensions,
-and reported bitrate conditions, StatusHD may copy the source without
-transcoding it.
-
-Preserve Original is an automatic optimization. It is not a separate
-user-selectable quality mode.
-
-### Video processing controls
-
-- Video selection through Android Photo Picker
-- Persistent **Prepare video** action
-- Background processing through AndroidX WorkManager
-- Foreground notification while processing
-- Current progress reporting
-- User-requested cancellation
-- Automatic segment creation for longer videos
-- Publication of completed MP4 files through MediaStore
-- Output destination: `Movies/HDStatus`
-
-### Video sharing
-
-Completed video parts can be shared manually through the Android Sharesheet.
-
-StatusHD supports:
-
-- sharing one completed video part,
-- sharing individual parts separately,
-- and sharing multiple completed parts together.
-
-One part uses `ACTION_SEND`. Multiple parts use `ACTION_SEND_MULTIPLE` with
-ordered MediaStore content URIs and temporary read permission.
-
-StatusHD does not automatically send media, control WhatsApp, or hardcode a
-specific receiving application.
+- **Full HD Detail** and **HD Longer** quality modes.
+- 30-second and 60-second video segmentation.
+- Ordered output parts.
+- Foreground processing via WorkManager.
+- Android Sharesheet support.
+- Storage space preflight checks.
 
 ### Photo preparation
+- **Status HD** and **Smaller File** quality modes.
+- Aspect-ratio preservation (no-upscale policy).
+- Metadata-conscious output (strips EXIF data for privacy).
+- Batch Photo queue processing.
+- Stop and retry behavior for batch jobs.
 
-StatusHD supports JPEG photo preparation with two quality modes.
+### Private workflow
+- 100% on-device processing.
+- Android SAF (Storage Access Framework) folder authorization.
+- No cloud account required.
+- No analytics or telemetry.
+- No broad storage permissions needed.
+- Local Recent Creations history (bounded).
+- Gallery-safe history removal.
 
-#### Status HD
+### Interface
+- **Flow Deck** navigation.
+- System, Light, and Dark themes.
+- Pixel Laundry processing artwork.
+- Adaptive Material You launcher icon.
+- Accessibility and large-font support.
 
-- JPEG quality 90
-- Fits portrait and square photos within `1080 × 1920`
-- Fits landscape photos within `1920 × 1080`
-- Preserves aspect ratio
-- Does not crop, stretch, or upscale
+---
 
-#### Smaller File
+## 🔒 Privacy by Design
+- **On-Device Only:** All photo and video preparation occurs strictly on your device.
+- **System Pickers:** Source media is accessed using secure Android system pickers.
+- **SAF Authorization:** Saved-folder access uses the Storage Access Framework, limited only to the user-selected tree.
+- **MediaStore Publishing:** Output files are published through standard MediaStore APIs.
+- **Bounded History:** Recent Creations stores only local output history. Source URIs are not stored.
+- **Zero Cloud:** No accounts, no analytics, no broad storage permissions.
 
-- JPEG quality 80
-- Uses the same dimension and aspect-ratio rules
-- Produces a smaller file in many cases, depending on the source image
+> **Note:** StatusHD is an independent project and is not affiliated with, endorsed by, or sponsored by WhatsApp or Meta.
 
-Single-photo outputs are published to:
+---
 
-```text
-Pictures/StatusHD
+## ⚙️ Architecture & Technology Stack
+- **Architecture:** MVVM, Unidirectional Data Flow (UDF), Jetpack Compose.
+- **Background Work:** WorkManager (`VideoWorker`), Coroutines.
+- **Media Processing:** FFmpegKit, internal `PhotoProcessor`.
+- **Storage:** DataStore Preferences, MediaStore, Storage Access Framework.
+
+See the detailed [Architecture Document](docs/architecture/architecture.md) for more information and component diagrams.
+
+---
+
+## 🏗️ Build Instructions
+
+### Requirements
+- Android Studio compatible with AGP 9.5.0
+- JDK 17
+- Android SDK 35
+- Emulator/Device running API 29+
+
+### Commands
+
+**Windows:**
+```powershell
+.\gradlew.bat :app:assembleDebug
+.\gradlew.bat :app:testDebugUnitTest
+.\gradlew.bat :app:connectedDebugAndroidTest
+```
+
+**Unix-like (macOS/Linux):**
+```bash
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
+./gradlew :app:connectedDebugAndroidTest
+```
+
+---
+
+## 🧪 Quality and Testing
+The current baseline is verified with:
+- 198 JVM tests
+- 134 Android instrumentation tests
+- Zero failures at the Flow Deck checkpoint
+
+Testing encompasses single/batch photo processing, MediaStore publication, stop/retry flows, adaptive themes, storage preflight, Pixel Laundry artwork, SAF access, Recent Creations, and accessibility variants.
+
+> **Note:** Emulator verification performed on Medium Phone API 37 emulator. Physical-device OEM validation remains planned.
+
+---
+
+## 📊 Project Status
+- Active development
+- Student portfolio project
+- Emulator-verified (Physical-device validation pending)
+- No Play Store release yet
+
+---
+
+## 🗺️ Roadmap
+- [x] Single Photo
+- [x] Batch Photo
+- [x] Video preparation and segmentation
+- [x] Saved-folder SAF access
+- [x] Storage preflight
+- [x] Recent Creations
+- [x] Flow Deck UI
+- [ ] Physical-device validation
+- [ ] Baseline profile / Macrobenchmark
+- [ ] Release signing and reproducible release workflow
+- [ ] Accessibility audit with TalkBack hardware testing
+- [ ] Play Store readiness review
+
+---
+
+## 🤝 Contributing
+Contributions are welcome! Please read our [Contributing Guidelines](CONTRIBUTING.md) before submitting pull requests.
+
+## 🛡️ Security
+For information on reporting vulnerabilities securely, please refer to our [Security Policy](SECURITY.md).
+
+## 📄 License
+This project is licensed under the [Apache License 2.0](LICENSE) - Copyright 2026 Vinojan.
+
+## 👤 Creator
+Animated creator signature by Vinojan.
+
+## ⚖️ Independence Disclaimer
+StatusHD is an independent open-source project and is not affiliated with, endorsed by, or sponsored by WhatsApp or Meta.
