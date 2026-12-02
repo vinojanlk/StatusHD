@@ -265,19 +265,11 @@ Physical-device OEM validation remains planned.
 
 ---
 
-## License status
+## License
 
-StatusHD includes native media components whose redistribution obligations are
-under review.
+Copyright 2026 Vinojan
 
-Before redistributing the application, its binaries, or modified builds, read:
-
-- [License review](LICENSE-REVIEW.md)
-- [Third-party notices](THIRD_PARTY_NOTICES.md)
-- [Current repository license text](LICENSE)
-
-The public alpha is provided for evaluation while the native dependency license
-inventory and corresponding-source requirements are being finalized.
+Licensed under the [Apache License, Version 2.0](LICENSE).
 
 ---
 
