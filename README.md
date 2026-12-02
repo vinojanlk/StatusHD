@@ -98,6 +98,20 @@ platform applies its own delivery rules.
 
 ---
 
+## No account required
+
+StatusHD works locally on your Android device.
+
+- No login or verification code
+- No cloud account
+- No analytics
+- No media upload to a StatusHD server
+- No broad storage permission
+
+Android system pickers control access to selected photos, videos, and folders.
+The Saved workflow requires a one-time folder selection through Android's
+Storage Access Framework.
+
 ## What StatusHD prepares
 
 ### Video
