@@ -1,0 +1,432 @@
+package com.techwin.statushd.ui.photo
+
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Intent
+import android.net.Uri
+import android.text.format.Formatter
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.Compress
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Photo
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.techwin.statushd.PhotoQualityMode
+import com.techwin.statushd.PhotoUiState
+import com.techwin.statushd.PhotoViewModel
+import com.techwin.statushd.feature.recent.RecentCreationMediaType
+import com.techwin.statushd.ui.components.EmptyState
+import com.techwin.statushd.ui.components.FlowDeckDestination
+import com.techwin.statushd.ui.components.FlowDeckHeader
+import com.techwin.statushd.ui.components.FlowDeckMotion
+import com.techwin.statushd.ui.components.FlowDeckPolicy
+import com.techwin.statushd.ui.components.MediaInfoCard
+import com.techwin.statushd.ui.components.ModeSelectionRail
+import com.techwin.statushd.ui.components.PhotoCompressionArtwork
+import com.techwin.statushd.ui.components.PrivacyStrip
+import com.techwin.statushd.ui.components.ReadyMediaDock
+import com.techwin.statushd.ui.components.RecentCreationRibbonItem
+import com.techwin.statushd.ui.components.RecentCreationsRibbon
+import com.techwin.statushd.ui.components.StatusPrimaryButton
+import com.techwin.statushd.ui.components.StorageLowWarningBanner
+import com.techwin.statushd.ui.components.StoragePreflightDialog
+import com.techwin.statushd.ui.components.rememberFlowDeckReducedMotion
+
+@Composable
+fun PhotoScreenContent(
+    viewModel: PhotoViewModel,
+    paddingValues: PaddingValues,
+    onNavigateToBatch: (List<Uri>) -> Unit,
+    recentRibbonItems: List<RecentCreationRibbonItem> = emptyList(),
+    onOpenRecentCreations: () -> Unit = {}
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    val preflightPrompt by viewModel.preflightPrompt.collectAsState()
+    val isCheckingStorage by viewModel.isCheckingStorage.collectAsState()
+    val lowStorageWarning by viewModel.lowStorageWarning.collectAsState()
+    val context = LocalContext.current
+    val reducedMotion = rememberFlowDeckReducedMotion()
+    var idlePreferredMode by rememberSaveable { mutableStateOf(PhotoQualityMode.STATUS_HD) }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        uri?.let {
+            viewModel.selectPhoto(it)
+            viewModel.setMode(idlePreferredMode)
+        }
+    }
+
+    val batchPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)
+    ) { uris ->
+        when {
+            uris.isEmpty() -> {
+                // preserve current screen
+            }
+            uris.size == 1 || uris.size > 10 -> {
+                Toast.makeText(context, "Select 2 to 10 photos for a batch.", Toast.LENGTH_LONG).show()
+            }
+            else -> {
+                onNavigateToBatch(uris)
+            }
+        }
+    }
+
+    LaunchedEffect(uiState) {
+        if (uiState is PhotoUiState.Error) {
+            Toast.makeText(context, (uiState as PhotoUiState.Error).message, Toast.LENGTH_LONG).show()
+            viewModel.clearError()
+        }
+    }
+
+    val selectedState = uiState as? PhotoUiState.Selected
+    val isSelected = selectedState != null
+    val isProcessing = uiState is PhotoUiState.Processing || uiState is PhotoUiState.Saving || uiState is PhotoUiState.Canceling
+
+    val dockTitle = if (selectedState != null) {
+        FlowDeckPolicy.sanitizeDisplayName(selectedState.fileName, RecentCreationMediaType.PHOTO)
+    } else {
+        "Selected photo"
+    }
+    val dockSubtitle = if (selectedState != null) {
+        "${selectedState.inputWidth} × ${selectedState.inputHeight} • ${Formatter.formatShortFileSize(context, selectedState.inputSize)}"
+    } else {
+        ""
+    }
+    val dockBadge = if (selectedState?.mode == PhotoQualityMode.SMALLER_FILE) "Quality 80" else "Quality 90"
+
+    Scaffold(
+        bottomBar = {
+            ReadyMediaDock(
+                visible = isSelected,
+                previewModel = selectedState?.uri,
+                fallbackIcon = Icons.Default.Photo,
+                title = dockTitle,
+                subtitle = dockSubtitle,
+                modeBadge = dockBadge,
+                actionLabel = "Prepare photo",
+                actionEnabled = isSelected && !isProcessing && !isCheckingStorage,
+                onActionClick = { viewModel.startProcessing() },
+                bottomPadding = paddingValues.calculateBottomPadding(),
+                reducedMotion = reducedMotion
+            )
+        },
+        containerColor = Color.Transparent
+    ) { innerPadding ->
+        val contentBottomPadding = if (isSelected) {
+            innerPadding.calculateBottomPadding() + 24.dp
+        } else {
+            paddingValues.calculateBottomPadding() + 24.dp
+        }
+        val stateTransitionMs = FlowDeckMotion.resolveDuration(FlowDeckMotion.QUICK_MS, reducedMotion)
+
+        AnimatedContent(
+            targetState = uiState,
+            transitionSpec = { fadeIn(tween(stateTransitionMs)) togetherWith fadeOut(tween(stateTransitionMs)) },
+            label = "PhotoStateTransition"
+        ) { state ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        top = paddingValues.calculateTopPadding() + 16.dp,
+                        start = 20.dp,
+                        end = 20.dp,
+                        bottom = contentBottomPadding
+                    ),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                when (state) {
+                    is PhotoUiState.Idle, is PhotoUiState.Error -> {
+                        FlowDeckHeader(
+                            state = FlowDeckPolicy.headerStateFor(FlowDeckDestination.PHOTO),
+                            actionIcon = Icons.Default.PhotoLibrary,
+                            onActionClick = {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            reducedMotion = reducedMotion
+                        )
+
+                        if (recentRibbonItems.isNotEmpty()) {
+                            RecentCreationsRibbon(
+                                items = recentRibbonItems,
+                                onSeeAll = onOpenRecentCreations,
+                                onItemClick = { onOpenRecentCreations() }
+                            )
+                        }
+
+                        PrivacyStrip(
+                            icon = Icons.Default.Security,
+                            title = "Personal metadata is not copied",
+                            subtitle = "Source location and camera details stay out of the optimized copy."
+                        )
+
+                        OutlinedButton(
+                            onClick = {
+                                batchPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .semantics {
+                                    this[SemanticsProperties.Text] = listOf(
+                                        AnnotatedString("Choose multiple photos"),
+                                        AnnotatedString("Prepare multiple photos")
+                                    )
+                                },
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Collections,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Choose multiple photos",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+
+                        ModeSelectionRail(
+                            sectionTitle = "Choose your output",
+                            options = FlowDeckPolicy.photoModeOptions(idlePreferredMode),
+                            iconForOption = { mode ->
+                                if (mode == PhotoQualityMode.STATUS_HD) Icons.Default.HighQuality else Icons.Default.Compress
+                            },
+                            onSelect = { mode -> idlePreferredMode = mode },
+                            reducedMotion = reducedMotion
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+
+                    is PhotoUiState.Selected -> {
+                        MediaInfoCard(
+                            uri = state.uri,
+                            filename = FlowDeckPolicy.sanitizeDisplayName(state.fileName, RecentCreationMediaType.PHOTO),
+                            badgeText = "JPEG",
+                            dimensions = "${state.inputWidth} × ${state.inputHeight}",
+                            sizeStr = Formatter.formatShortFileSize(context, state.inputSize),
+                            isVideo = false
+                        )
+
+                        ModeSelectionRail(
+                            sectionTitle = "Choose your output",
+                            options = FlowDeckPolicy.photoModeOptions(state.mode),
+                            iconForOption = { mode ->
+                                if (mode == PhotoQualityMode.STATUS_HD) Icons.Default.HighQuality else Icons.Default.Compress
+                            },
+                            onSelect = { mode ->
+                                idlePreferredMode = mode
+                                viewModel.setMode(mode)
+                            },
+                            reducedMotion = reducedMotion
+                        )
+
+                        OutlinedButton(
+                            onClick = {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                        ) {
+                            Text("Choose another photo")
+                        }
+                    }
+
+                    is PhotoUiState.Processing, PhotoUiState.Saving, PhotoUiState.Canceling -> {
+                        val realProgress = (state as? PhotoUiState.Processing)?.progress
+                        val headline = when (state) {
+                            is PhotoUiState.Canceling -> "Canceling operation..."
+                            is PhotoUiState.Saving -> "Saving photo"
+                            else -> "Preparing your photo"
+                        }
+                        val subtext = when (state) {
+                            is PhotoUiState.Processing -> "Resizing photo • ${state.progress}%"
+                            is PhotoUiState.Saving -> "Writing optimized JPEG to Pictures/StatusHD"
+                            is PhotoUiState.Canceling -> "Stopping safely"
+                            else -> ""
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(20.dp)
+                        ) {
+                            PhotoCompressionArtwork(
+                                isSaving = state is PhotoUiState.Saving,
+                                isCanceling = state is PhotoUiState.Canceling,
+                                progressPercent = realProgress,
+                                reducedMotion = reducedMotion
+                            )
+
+                            Text(
+                                text = headline,
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                textAlign = TextAlign.Center
+                            )
+
+                            if (subtext.isNotEmpty()) {
+                                Text(
+                                    text = subtext,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+
+                            if (realProgress != null) {
+                                LinearProgressIndicator(
+                                    progress = { (realProgress.coerceIn(0, 100)) / 100f },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(4.dp)),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(4.dp)),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                )
+                            }
+
+                            lowStorageWarning?.let { warning ->
+                                StorageLowWarningBanner(warning = warning)
+                            }
+
+                            if (state !is PhotoUiState.Canceling) {
+                                OutlinedButton(
+                                    onClick = { viewModel.cancelProcessing() },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 50.dp)
+                                ) {
+                                    Text("Cancel")
+                                }
+                            }
+                        }
+                    }
+
+                    is PhotoUiState.Saved -> {
+                        EmptyState(
+                            icon = Icons.Default.CheckCircle,
+                            title = "Photo ready",
+                            description = "Saved to Pictures/StatusHD"
+                        )
+
+                        MediaInfoCard(
+                            uri = state.outputUri,
+                            filename = "Optimized Photo",
+                            badgeText = "JPEG",
+                            dimensions = "${state.outputWidth} × ${state.outputHeight}",
+                            sizeStr = Formatter.formatShortFileSize(context, state.outputSize),
+                            isVideo = false
+                        )
+
+                        StatusPrimaryButton(
+                            text = "Share photo",
+                            icon = Icons.Default.Share,
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "image/jpeg"
+                                    putExtra(Intent.EXTRA_STREAM, state.outputUri)
+                                    clipData = ClipData.newRawUri(null, state.outputUri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                try {
+                                    context.startActivity(Intent.createChooser(intent, "Share Photo"))
+                                } catch (_: ActivityNotFoundException) {
+                                    Toast.makeText(context, "No sharing app found", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
+
+                        OutlinedButton(
+                            onClick = { viewModel.reset() },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                        ) {
+                            Text("Choose another photo")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    StoragePreflightDialog(
+        prompt = preflightPrompt,
+        onContinueUnavailable = { viewModel.continueAfterUnavailableStorage() },
+        onDismissForManageStorage = { viewModel.dismissStoragePrompt() },
+        onCancel = { viewModel.dismissStoragePrompt() }
+    )
+}
