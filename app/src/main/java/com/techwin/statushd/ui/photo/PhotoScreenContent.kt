@@ -6,15 +6,19 @@ import android.content.Intent
 import android.net.Uri
 import android.text.format.Formatter
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -31,12 +35,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -63,7 +70,12 @@ import androidx.compose.ui.unit.dp
 import com.techwin.statushd.PhotoQualityMode
 import com.techwin.statushd.PhotoUiState
 import com.techwin.statushd.PhotoViewModel
+import com.techwin.statushd.R
+import com.techwin.statushd.feature.recent.RecentCreation
+import com.techwin.statushd.feature.recent.RecentCreationAvailability
 import com.techwin.statushd.feature.recent.RecentCreationMediaType
+import com.techwin.statushd.feature.recent.RecentCreationOrigin
+import com.techwin.statushd.feature.recent.RecentCreationsIntents
 import com.techwin.statushd.ui.components.EmptyState
 import com.techwin.statushd.ui.components.FlowDeckDestination
 import com.techwin.statushd.ui.components.FlowDeckHeader
@@ -90,6 +102,7 @@ fun PhotoScreenContent(
     onOpenRecentCreations: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val proofState by viewModel.proofState.collectAsState()
     val preflightPrompt by viewModel.preflightPrompt.collectAsState()
     val isCheckingStorage by viewModel.isCheckingStorage.collectAsState()
     val lowStorageWarning by viewModel.lowStorageWarning.collectAsState()
@@ -145,6 +158,7 @@ fun PhotoScreenContent(
     }
     val dockBadge = if (selectedState?.mode == PhotoQualityMode.SMALLER_FILE) "Quality 80" else "Quality 90"
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         bottomBar = {
             ReadyMediaDock(
@@ -391,6 +405,24 @@ fun PhotoScreenContent(
                             isVideo = false
                         )
 
+                        FilledTonalButton(
+                            onClick = { viewModel.openProof() },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Compare,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.proof_open_button),
+                                maxLines = 2
+                            )
+                        }
+
                         StatusPrimaryButton(
                             text = "Share photo",
                             icon = Icons.Default.Share,
@@ -423,10 +455,76 @@ fun PhotoScreenContent(
         }
     }
 
+    val savedState = uiState as? PhotoUiState.Saved
+    val deckEntryMs = FlowDeckMotion.resolveDuration(FlowDeckMotion.QUICK_MS, reducedMotion)
+
+    BackHandler(enabled = proofState.isOpen && savedState != null) {
+        viewModel.closeProof()
+    }
+
+    AnimatedVisibility(
+        visible = proofState.isOpen && savedState != null,
+        enter = fadeIn(tween(deckEntryMs)) + slideInVertically(tween(deckEntryMs)) { it / 16 },
+        exit = fadeOut(tween(deckEntryMs)),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(paddingValues)
+    ) {
+        if (savedState != null) {
+            val outputCreation = RecentCreation(
+                id = RecentCreation.generateId(savedState.outputUri.toString()),
+                outputUri = savedState.outputUri.toString(),
+                mediaType = RecentCreationMediaType.PHOTO,
+                origin = RecentCreationOrigin.SINGLE_PHOTO,
+                outputMode = proofState.facts?.modeLabel ?: "",
+                mimeType = "image/jpeg",
+                displayName = null,
+                sizeBytes = savedState.outputSize,
+                width = savedState.outputWidth,
+                height = savedState.outputHeight,
+                durationMs = null,
+                videoPartIndex = null,
+                videoPartCount = null,
+                createdAtEpochMs = 0L,
+                availability = RecentCreationAvailability.AVAILABLE
+            )
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                PhotoProofDeck(
+                    proofState = proofState,
+                    outputUri = savedState.outputUri,
+                    outputWidth = savedState.outputWidth,
+                    outputHeight = savedState.outputHeight,
+                    outputSize = savedState.outputSize,
+                    loadPreviews = { maxLongEdgePx -> viewModel.loadProofPreviews(maxLongEdgePx) },
+                    onClose = { viewModel.closeProof() },
+                    onSelectViewMode = { mode -> viewModel.setProofViewMode(mode) },
+                    onOpenOutput = {
+                        try {
+                            context.startActivity(RecentCreationsIntents.createOpenChooser(outputCreation))
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(context, "No viewer app found", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onShareOutput = {
+                        try {
+                            context.startActivity(RecentCreationsIntents.createShareChooser(outputCreation))
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(context, "No sharing app found", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onPrepareAnother = { viewModel.reset() },
+                    reducedMotion = reducedMotion
+                )
+            }
+        }
+    }
+
     StoragePreflightDialog(
         prompt = preflightPrompt,
         onContinueUnavailable = { viewModel.continueAfterUnavailableStorage() },
         onDismissForManageStorage = { viewModel.dismissStoragePrompt() },
         onCancel = { viewModel.dismissStoragePrompt() }
     )
+    }
 }

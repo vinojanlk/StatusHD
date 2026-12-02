@@ -93,11 +93,15 @@ class PhotoViewModel @JvmOverloads constructor(
     private val sourceSizeProvider: SourceSizeProvider = AndroidSourceSizeProvider(application),
     private val processorGateway: PhotoProcessorGateway = DefaultPhotoProcessorGateway(PhotoProcessor(application)),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val recentCreationsRepository: RecentCreationsRepository = RecentCreationsRepository.getInstance(application)
+    private val recentCreationsRepository: RecentCreationsRepository = RecentCreationsRepository.getInstance(application),
+    private val proofGateway: ProofGateway = DefaultProofGateway(application, ioDispatcher)
 ) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow<PhotoUiState>(PhotoUiState.Idle)
     val uiState: StateFlow<PhotoUiState> = _uiState.asStateFlow()
+
+    private val _proofState = MutableStateFlow(PhotoProofUiState())
+    val proofState: StateFlow<PhotoProofUiState> = _proofState.asStateFlow()
 
     private val preflightGate = StoragePreflightGate(
         scope = viewModelScope,
@@ -109,11 +113,15 @@ class PhotoViewModel @JvmOverloads constructor(
     val lowStorageWarning: StateFlow<StorageLowWarning?> = preflightGate.lowStorageWarning
 
     private var currentJob: Job? = null
+    private var proofJob: Job? = null
     private var lastSelectedState: PhotoUiState.Selected? = null
+    private var lastSavedMode: PhotoQualityMode? = null
+    private var activeSessionSourceUri: Uri? = null
 
     fun selectPhoto(uri: Uri) {
         if (currentJob?.isActive == true || preflightGate.isChecking.value) return
         preflightGate.clearAll()
+        clearProofStateInternal()
 
         viewModelScope.launch(ioDispatcher) {
             when (val result = processorGateway.inspectSource(uri)) {
@@ -126,9 +134,11 @@ class PhotoViewModel @JvmOverloads constructor(
                         inputSize = result.size
                     )
                     lastSelectedState = selectedState
+                    activeSessionSourceUri = result.uri
                     _uiState.value = selectedState
                 }
                 is PhotoInspectionResult.Failure -> {
+                    activeSessionSourceUri = null
                     _uiState.value = PhotoUiState.Error(PhotoProcessingUiMapper.mapFailureToUserMessage(result.failure))
                 }
             }
@@ -191,6 +201,7 @@ class PhotoViewModel @JvmOverloads constructor(
 
         val uri = selectedState.uri
         val mode = selectedState.mode
+        activeSessionSourceUri = uri
 
         val job = viewModelScope.launch(ioDispatcher) {
             try {
@@ -210,6 +221,7 @@ class PhotoViewModel @JvmOverloads constructor(
                 when (result) {
                     is PhotoProcessingResult.Success -> {
                         preflightGate.clearWarning()
+                        lastSavedMode = mode
                         _uiState.value = PhotoUiState.Saved(
                             outputUri = result.outputUri,
                             outputWidth = result.outputWidth,
@@ -286,9 +298,168 @@ class PhotoViewModel @JvmOverloads constructor(
         }
     }
 
+    fun openProof() {
+        val saved = _uiState.value as? PhotoUiState.Saved ?: return
+        proofJob?.cancel()
+
+        val sourceUri = activeSessionSourceUri
+        val selected = lastSelectedState
+        val modeLabel = (lastSavedMode ?: selected?.mode ?: PhotoQualityMode.STATUS_HD).title
+
+        val baselineFacts = ProofFactsCalculator.calculate(
+            sourceWidth = selected?.inputWidth,
+            sourceHeight = selected?.inputHeight,
+            sourceBytes = selected?.inputSize,
+            outputWidth = saved.outputWidth,
+            outputHeight = saved.outputHeight,
+            outputBytes = saved.outputSize,
+            modeLabel = modeLabel
+        )
+
+        val initialSourceAvailable = sourceUri != null
+        _proofState.value = ProofAvailabilityMapper.applyAvailability(
+            current = PhotoProofUiState(
+                isOpen = true,
+                viewMode = if (initialSourceAvailable) ProofViewMode.SPLIT else ProofViewMode.PREPARED,
+                facts = baselineFacts,
+                sourceAvailable = initialSourceAvailable,
+                outputAvailable = true,
+                isLoading = true
+            ),
+            sourceAvailable = initialSourceAvailable,
+            outputAvailable = true
+        )
+
+        proofJob = viewModelScope.launch(ioDispatcher) {
+            val sourceMeta = try {
+                proofGateway.inspectAvailabilityAndMetadata(
+                    uri = sourceUri,
+                    knownWidth = selected?.inputWidth,
+                    knownHeight = selected?.inputHeight,
+                    knownSize = selected?.inputSize
+                )
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                ImageProofMetadata(
+                    available = false,
+                    width = selected?.inputWidth,
+                    height = selected?.inputHeight,
+                    sizeBytes = selected?.inputSize
+                )
+            }
+
+            val outputMeta = try {
+                proofGateway.inspectAvailabilityAndMetadata(
+                    uri = saved.outputUri,
+                    knownWidth = saved.outputWidth,
+                    knownHeight = saved.outputHeight,
+                    knownSize = saved.outputSize
+                )
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                ImageProofMetadata(
+                    available = false,
+                    width = saved.outputWidth,
+                    height = saved.outputHeight,
+                    sizeBytes = saved.outputSize
+                )
+            }
+
+            val updatedFacts = ProofFactsCalculator.calculate(
+                sourceWidth = if (sourceMeta.available) sourceMeta.width else null,
+                sourceHeight = if (sourceMeta.available) sourceMeta.height else null,
+                sourceBytes = if (sourceMeta.available) sourceMeta.sizeBytes else null,
+                outputWidth = if (outputMeta.available) outputMeta.width else null,
+                outputHeight = if (outputMeta.available) outputMeta.height else null,
+                outputBytes = if (outputMeta.available) outputMeta.sizeBytes else null,
+                modeLabel = modeLabel
+            )
+
+            val current = _proofState.value
+            if (current.isOpen) {
+                _proofState.value = ProofAvailabilityMapper.applyAvailability(
+                    current = current.copy(
+                        facts = updatedFacts,
+                        isLoading = false
+                    ),
+                    sourceAvailable = sourceMeta.available,
+                    outputAvailable = outputMeta.available
+                )
+            }
+        }
+    }
+
+    fun closeProof() {
+        proofJob?.cancel()
+        proofJob = null
+        _proofState.value = _proofState.value.copy(
+            isOpen = false,
+            isLoading = false
+        )
+    }
+
+    fun setProofViewMode(mode: ProofViewMode) {
+        val current = _proofState.value
+        if (!current.sourceAvailable && mode != ProofViewMode.PREPARED) {
+            _proofState.value = current.copy(viewMode = ProofViewMode.PREPARED)
+            return
+        }
+        _proofState.value = current.copy(viewMode = mode)
+    }
+
+    suspend fun loadProofPreviews(
+        maxLongEdgePx: Int = proofGateway.recommendedMaxLongEdge()
+    ): ProofPairPreviewResult {
+        val outputUri = (_uiState.value as? PhotoUiState.Saved)?.outputUri
+        val sourceUri = activeSessionSourceUri
+
+        val sourceResult = try {
+            proofGateway.loadPreview(sourceUri, maxLongEdgePx)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            ProofPreviewResult.DecodeFailed
+        }
+
+        val outputResult = try {
+            proofGateway.loadPreview(outputUri, maxLongEdgePx)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            ProofPreviewResult.DecodeFailed
+        }
+
+        val current = _proofState.value
+        if (current.isOpen) {
+            val nextSourceAvailable = when (sourceResult) {
+                is ProofPreviewResult.Unavailable -> false
+                else -> current.sourceAvailable
+            }
+            val nextOutputAvailable = when (outputResult) {
+                is ProofPreviewResult.Unavailable -> false
+                else -> current.outputAvailable
+            }
+            if (nextSourceAvailable != current.sourceAvailable || nextOutputAvailable != current.outputAvailable) {
+                _proofState.value = ProofAvailabilityMapper.applyAvailability(
+                    current = current,
+                    sourceAvailable = nextSourceAvailable,
+                    outputAvailable = nextOutputAvailable
+                )
+            }
+        }
+
+        return ProofPairPreviewResult(
+            source = sourceResult,
+            output = outputResult
+        )
+    }
+
     fun reset() {
         if (currentJob?.isActive == true) return
         preflightGate.clearAll()
+        clearProofStateInternal()
         _uiState.value = PhotoUiState.Idle
         lastSelectedState = null
     }
@@ -296,7 +467,22 @@ class PhotoViewModel @JvmOverloads constructor(
     fun clearError() {
         val currentState = _uiState.value
         if (currentState is PhotoUiState.Error) {
+            clearProofStateInternal()
             _uiState.value = PhotoUiState.Idle
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        clearProofStateInternal()
+        lastSelectedState = null
+    }
+
+    private fun clearProofStateInternal() {
+        proofJob?.cancel()
+        proofJob = null
+        activeSessionSourceUri = null
+        lastSavedMode = null
+        _proofState.value = PhotoProofUiState()
     }
 }

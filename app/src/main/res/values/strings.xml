@@ -1,3 +1,31 @@
 <resources>
     <string name="app_name">StatusHD</string>
+    <string name="proof_open_button">Compare original &amp; prepared</string>
+    <string name="proof_deck_title">Photo Proof Deck</string>
+    <string name="proof_close_cd">Close Photo Proof Deck</string>
+    <string name="proof_comparison_cd">Comparison of original and prepared photo</string>
+    <string name="proof_label_original">Original</string>
+    <string name="proof_label_split">Split</string>
+    <string name="proof_label_prepared">Prepared</string>
+    <string name="proof_divider_cd">Comparison reveal divider</string>
+    <string name="proof_divider_state_desc">Showing %1$d percent original</string>
+    <string name="proof_action_show_original">Show original</string>
+    <string name="proof_action_center_divider">Center divider</string>
+    <string name="proof_action_show_prepared">Show prepared</string>
+    <string name="proof_comparison_ready_announcement">Comparison ready</string>
+    <string name="proof_facts_heading">File details</string>
+    <string name="proof_fact_original_label">Original</string>
+    <string name="proof_fact_prepared_label">Prepared</string>
+    <string name="proof_fact_mode_label">Output mode</string>
+    <string name="proof_fact_size_change_label">Size change</string>
+    <string name="proof_output_smaller">%1$d%% smaller</string>
+    <string name="proof_output_larger">Prepared file is %1$d%% larger.</string>
+    <string name="proof_output_same_size">Same file size</string>
+    <string name="proof_unknown_metric">Unavailable</string>
+    <string name="proof_source_unavailable">The original photo is no longer available, so only the prepared photo is shown.</string>
+    <string name="proof_output_unavailable">The prepared photo cannot be found. It may have been moved or deleted.</string>
+    <string name="proof_preview_failure">The preview could not be shown. Your prepared photo is still saved.</string>
+    <string name="proof_action_open">Open prepared output</string>
+    <string name="proof_action_share">Share prepared output</string>
+    <string name="proof_action_prepare_another">Prepare another</string>
 </resources>
