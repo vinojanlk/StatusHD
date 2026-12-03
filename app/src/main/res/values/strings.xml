@@ -33,4 +33,19 @@
     <string name="batch_share_single_cd">Share prepared photo</string>
     <string name="batch_share_all_cd">Share all %1$d prepared photos</string>
     <string name="batch_share_no_app">No sharing app found</string>
+    <string name="batch_failure_source_unavailable">Source unavailable</string>
+    <string name="batch_failure_unsupported">Unsupported media</string>
+    <string name="batch_failure_too_large">Not enough storage</string>
+    <string name="batch_failure_out_of_memory">Preparation failed (memory)</string>
+    <string name="batch_failure_save_failed">Save failed</string>
+    <string name="batch_failure_processing">Preparation failed</string>
+    <string name="batch_failure_canceled">Stopped before processing</string>
+    <string name="batch_result_title_complete">Batch complete</string>
+    <string name="batch_result_title_issues">Batch completed with issues</string>
+    <string name="batch_result_action_retry">Retry failed (%1$d)</string>
+    <string name="batch_result_action_view_creations">View creations</string>
+    <string name="batch_result_action_prepare_another">Prepare another batch</string>
+    <string name="batch_result_summary_counts_cd">%1$d prepared, %2$d failed, %3$d skipped</string>
+    <string name="batch_result_unknown_original_size">Original size unknown</string>
+    <string name="batch_result_prepared_size">Prepared size: %1$s</string>
 </resources>

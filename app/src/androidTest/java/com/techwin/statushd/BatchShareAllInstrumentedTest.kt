@@ -134,7 +134,7 @@ class BatchShareAllInstrumentedTest {
                         BatchPhotoScreenContent(
                             viewModel = viewModel,
                             paddingValues = PaddingValues(0.dp),
-                            onBack = {}
+                            onBack = {}, onViewCreations = {}
                         )
                     }
                 }
@@ -182,7 +182,7 @@ class BatchShareAllInstrumentedTest {
                         BatchPhotoScreenContent(
                             viewModel = zeroVm,
                             paddingValues = PaddingValues(0.dp),
-                            onBack = {}
+                            onBack = {}, onViewCreations = {}
                         )
                     }
                 }
@@ -234,7 +234,7 @@ class BatchShareAllInstrumentedTest {
                             BatchPhotoScreenContent(
                                 viewModel = viewModel,
                                 paddingValues = PaddingValues(0.dp),
-                                onBack = {}
+                                onBack = {}, onViewCreations = {}
                             )
                         }
                     }
@@ -338,7 +338,7 @@ class BatchShareAllInstrumentedTest {
                             BatchPhotoScreenContent(
                                 viewModel = viewModel,
                                 paddingValues = PaddingValues(0.dp),
-                                onBack = {}
+                                onBack = {}, onViewCreations = {}
                             )
                         }
                     }
@@ -449,7 +449,7 @@ class BatchShareAllInstrumentedTest {
                                 BatchPhotoScreenContent(
                                     viewModel = viewModel,
                                     paddingValues = PaddingValues(0.dp),
-                                    onBack = {}
+                                    onBack = {}, onViewCreations = {}
                                 )
                             }
                         }
