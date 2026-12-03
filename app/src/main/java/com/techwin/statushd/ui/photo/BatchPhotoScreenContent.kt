@@ -16,10 +16,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,6 +45,7 @@ import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -50,6 +53,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -71,6 +75,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,14 +86,16 @@ import coil.compose.AsyncImage
 import com.techwin.statushd.BatchPhotoItem
 import com.techwin.statushd.BatchPhotoSummary
 import com.techwin.statushd.BatchPhotoViewModel
+import com.techwin.statushd.BatchShareIntents
+import com.techwin.statushd.BatchSharePolicy
 import com.techwin.statushd.BatchState
 import com.techwin.statushd.ItemState
 import com.techwin.statushd.PhotoQualityMode
+import com.techwin.statushd.R
 import com.techwin.statushd.ui.components.FlowDeckMotion
 import com.techwin.statushd.ui.components.FlowDeckPolicy
 import com.techwin.statushd.ui.components.ModeSelectionRail
 import com.techwin.statushd.ui.components.ReadyMediaDock
-import com.techwin.statushd.ui.components.StatusPrimaryButton
 import com.techwin.statushd.ui.components.StorageLowWarningBanner
 import com.techwin.statushd.ui.components.StoragePreflightDialog
 import com.techwin.statushd.ui.components.rememberFlowDeckReducedMotion
@@ -416,10 +425,56 @@ fun BatchPhotoScreenContent(
 
             BatchState.Finished -> {
                 val summary = BatchPhotoSummary.fromItems(currentSnapshot.items)
+                val shareableOutputUris = remember(currentSnapshot) {
+                    BatchSharePolicy.extractShareableOutputUris(currentSnapshot)
+                }
+                val shareCount = shareableOutputUris.size
+                val canShare = BatchSharePolicy.canShareBatch(currentSnapshot) && shareCount > 0
                 val totalOutputSize = currentSnapshot.items.sumOf { it.outputData?.outputSize ?: 0L }
                 val formattedSize = Formatter.formatShortFileSize(context, totalOutputSize)
 
-                Column(
+                val shareLabel = if (shareCount == 1) {
+                    stringResource(R.string.batch_share_single)
+                } else {
+                    stringResource(R.string.batch_share_all, shareCount)
+                }
+                val shareContentDescription = if (shareCount == 1) {
+                    stringResource(R.string.batch_share_single_cd)
+                } else {
+                    stringResource(R.string.batch_share_all_cd, shareCount)
+                }
+
+                val onShareClick = {
+                    val chooser = BatchShareIntents.createShareIntentFromStrings(
+                        outputUriStrings = shareableOutputUris,
+                        chooserTitle = shareContentDescription
+                    )
+                    if (chooser != null) {
+                        try {
+                            context.startActivity(chooser)
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.batch_share_no_app),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+
+                val onOpenGalleryClick = {
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        type = "image/*"
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    }
+                    try {
+                        context.startActivity(intent)
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, "No gallery app found", Toast.LENGTH_SHORT).show()
+                    }
+                }
+
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
@@ -427,113 +482,151 @@ fun BatchPhotoScreenContent(
                             start = 20.dp,
                             end = 20.dp,
                             bottom = paddingValues.calculateBottomPadding() + 24.dp
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        )
                 ) {
-                    if (summary.done > 0) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(28.dp)
+                    val useLandscapeSplit = isLandscape || (maxWidth > maxHeight && maxWidth >= 520.dp)
+                    val compactPortrait = !useLandscapeSplit && maxHeight < 560.dp
+
+                    if (useLandscapeSplit) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                BatchFinishedHeader(doneCount = summary.done)
+
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                                    contentPadding = PaddingValues(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    items(currentSnapshot.items, key = { it.id }) { item ->
+                                        BatchStatusItemRow(item = item, reducedMotion = reducedMotion)
+                                    }
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                BatchSummaryCard(
+                                    summary = summary,
+                                    formattedSize = formattedSize
+                                )
+
+                                BatchFinishedActions(
+                                    canShare = canShare,
+                                    shareLabel = shareLabel,
+                                    shareContentDescription = shareContentDescription,
+                                    onShareClick = onShareClick,
+                                    hasDone = summary.done > 0,
+                                    onOpenGalleryClick = onOpenGalleryClick,
+                                    hasFailed = summary.failed > 0,
+                                    onRetryFailed = { viewModel.retryFailed() },
+                                    onStartAnother = {
+                                        viewModel.reset()
+                                        onBack()
+                                    }
+                                )
+                            }
+                        }
+                    } else if (compactPortrait) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            BatchFinishedHeader(doneCount = summary.done)
+
+                            BatchSummaryCard(
+                                summary = summary,
+                                formattedSize = formattedSize
                             )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = "Batch ready",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.onBackground
+
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(180.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                                contentPadding = PaddingValues(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(currentSnapshot.items, key = { it.id }) { item ->
+                                    BatchStatusItemRow(item = item, reducedMotion = reducedMotion)
+                                }
+                            }
+
+                            BatchFinishedActions(
+                                canShare = canShare,
+                                shareLabel = shareLabel,
+                                shareContentDescription = shareContentDescription,
+                                onShareClick = onShareClick,
+                                hasDone = summary.done > 0,
+                                onOpenGalleryClick = onOpenGalleryClick,
+                                hasFailed = summary.failed > 0,
+                                onRetryFailed = { viewModel.retryFailed() },
+                                onStartAnother = {
+                                    viewModel.reset()
+                                    onBack()
+                                }
                             )
                         }
                     } else {
-                        Text(
-                            text = "Batch finished",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        shape = RoundedCornerShape(18.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Prepared: ${summary.done}", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.SemiBold)
-                            if (summary.failed > 0) {
-                                Text("Failed: ${summary.failed}", color = MaterialTheme.colorScheme.error)
-                            }
-                            if (summary.skipped > 0) {
-                                Text("Skipped: ${summary.skipped}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            if (summary.done > 0) {
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text("Total output size: $formattedSize", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("Saved to Pictures/StatusHD/Batch", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                        contentPadding = PaddingValues(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(currentSnapshot.items, key = { it.id }) { item ->
-                            BatchStatusItemRow(item = item, reducedMotion = reducedMotion)
-                        }
-                    }
-
-                    if (summary.done > 0) {
-                        StatusPrimaryButton(
-                            text = "Open Gallery",
-                            icon = Icons.Default.PhotoLibrary,
-                            onClick = {
-                                val intent = Intent(Intent.ACTION_VIEW).apply {
-                                    type = "image/*"
-                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                }
-                                try {
-                                    context.startActivity(intent)
-                                } catch (_: ActivityNotFoundException) {
-                                    Toast.makeText(context, "No gallery app found", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        )
-                    }
-
-                    if (summary.failed > 0) {
-                        Button(
-                            onClick = { viewModel.retryFailed() },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp),
-                            shape = RoundedCornerShape(18.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError
-                            )
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Text("Retry failed")
-                        }
-                    }
+                            BatchFinishedHeader(doneCount = summary.done)
 
-                    OutlinedButton(
-                        onClick = {
-                            viewModel.reset()
-                            onBack()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp),
-                        shape = RoundedCornerShape(18.dp)
-                    ) {
-                        Text("Start another batch")
+                            BatchSummaryCard(
+                                summary = summary,
+                                formattedSize = formattedSize
+                            )
+
+                            LazyColumn(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                                contentPadding = PaddingValues(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(currentSnapshot.items, key = { it.id }) { item ->
+                                    BatchStatusItemRow(item = item, reducedMotion = reducedMotion)
+                                }
+                            }
+
+                            BatchFinishedActions(
+                                canShare = canShare,
+                                shareLabel = shareLabel,
+                                shareContentDescription = shareContentDescription,
+                                onShareClick = onShareClick,
+                                hasDone = summary.done > 0,
+                                onOpenGalleryClick = onOpenGalleryClick,
+                                hasFailed = summary.failed > 0,
+                                onRetryFailed = { viewModel.retryFailed() },
+                                onStartAnother = {
+                                    viewModel.reset()
+                                    onBack()
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -690,6 +783,151 @@ fun BatchStatusItemRow(
                     ItemState.Waiting -> Icon(Icons.Default.Schedule, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BatchFinishedHeader(doneCount: Int) {
+    if (doneCount > 0) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Default.CheckCircle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(28.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = "Batch ready",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
+    } else {
+        Text(
+            text = "Batch finished",
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+    }
+}
+
+@Composable
+private fun BatchSummaryCard(
+    summary: BatchPhotoSummary,
+    formattedSize: String
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Prepared: ${summary.done}", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.SemiBold)
+            if (summary.failed > 0) {
+                Text("Failed: ${summary.failed}", color = MaterialTheme.colorScheme.error)
+            }
+            if (summary.skipped > 0) {
+                Text("Skipped: ${summary.skipped}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (summary.done > 0) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text("Total output size: $formattedSize", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Saved to Pictures/StatusHD/Batch", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatchFinishedActions(
+    canShare: Boolean,
+    shareLabel: String,
+    shareContentDescription: String,
+    onShareClick: () -> Unit,
+    hasDone: Boolean,
+    onOpenGalleryClick: () -> Unit,
+    hasFailed: Boolean,
+    onRetryFailed: () -> Unit,
+    onStartAnother: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (canShare) {
+            Button(
+                onClick = onShareClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                    .semantics { contentDescription = shareContentDescription },
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = shareLabel,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2
+                )
+            }
+        }
+
+        if (hasDone) {
+            FilledTonalButton(
+                onClick = onOpenGalleryClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 50.dp),
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PhotoLibrary,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Open Gallery",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2
+                )
+            }
+        }
+
+        if (hasFailed) {
+            Button(
+                onClick = onRetryFailed,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                )
+            ) {
+                Text("Retry failed", maxLines = 2)
+            }
+        }
+
+        OutlinedButton(
+            onClick = onStartAnother,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minWidth = 48.dp, minHeight = 50.dp),
+            shape = RoundedCornerShape(18.dp)
+        ) {
+            Text("Start another batch", maxLines = 2)
         }
     }
 }

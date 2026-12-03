@@ -28,4 +28,9 @@
     <string name="proof_action_open">Open prepared output</string>
     <string name="proof_action_share">Share prepared output</string>
     <string name="proof_action_prepare_another">Prepare another</string>
+    <string name="batch_share_single">Share result</string>
+    <string name="batch_share_all">Share all (%1$d)</string>
+    <string name="batch_share_single_cd">Share prepared photo</string>
+    <string name="batch_share_all_cd">Share all %1$d prepared photos</string>
+    <string name="batch_share_no_app">No sharing app found</string>
 </resources>
