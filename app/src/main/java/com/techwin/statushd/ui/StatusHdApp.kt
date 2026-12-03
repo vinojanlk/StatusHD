@@ -234,7 +234,8 @@ fun StatusHdApp(
                         BatchPhotoScreenContent(
                             viewModel = batchPhotoViewModel,
                             paddingValues = paddingValues,
-                            onBack = { isBatchActive = false }
+                            onBack = { isBatchActive = false },
+                            onViewCreations = { showRecentCreations = true }
                         )
                     } else {
                         PhotoScreenContent(

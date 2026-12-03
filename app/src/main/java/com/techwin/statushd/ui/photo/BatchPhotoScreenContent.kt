@@ -104,7 +104,8 @@ import com.techwin.statushd.ui.components.rememberFlowDeckReducedMotion
 fun BatchPhotoScreenContent(
     viewModel: BatchPhotoViewModel,
     paddingValues: PaddingValues,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onViewCreations: () -> Unit
 ) {
     val snapshot by viewModel.snapshot.collectAsState()
     val draftMode by viewModel.draftMode.collectAsState()
@@ -424,27 +425,17 @@ fun BatchPhotoScreenContent(
             }
 
             BatchState.Finished -> {
-                val summary = BatchPhotoSummary.fromItems(currentSnapshot.items)
+                val summary = com.techwin.statushd.BatchResultSummaryPolicy.compute(currentSnapshot) { resId -> context.getString(resId) }
                 val shareableOutputUris = remember(currentSnapshot) {
-                    BatchSharePolicy.extractShareableOutputUris(currentSnapshot)
-                }
-                val shareCount = shareableOutputUris.size
-                val canShare = BatchSharePolicy.canShareBatch(currentSnapshot) && shareCount > 0
-                val totalOutputSize = currentSnapshot.items.sumOf { it.outputData?.outputSize ?: 0L }
-                val formattedSize = Formatter.formatShortFileSize(context, totalOutputSize)
-
-                val shareLabel = if (shareCount == 1) {
-                    stringResource(R.string.batch_share_single)
-                } else {
-                    stringResource(R.string.batch_share_all, shareCount)
-                }
-                val shareContentDescription = if (shareCount == 1) {
-                    stringResource(R.string.batch_share_single_cd)
-                } else {
-                    stringResource(R.string.batch_share_all_cd, shareCount)
+                    com.techwin.statushd.BatchSharePolicy.extractShareableOutputUris(currentSnapshot)
                 }
 
                 val onShareClick = {
+                    val shareContentDescription = if (summary.uniqueOutputCount == 1) {
+                        context.getString(R.string.batch_share_single_cd)
+                    } else {
+                        context.getString(R.string.batch_share_all_cd, summary.uniqueOutputCount)
+                    }
                     val chooser = BatchShareIntents.createShareIntentFromStrings(
                         outputUriStrings = shareableOutputUris,
                         chooserTitle = shareContentDescription
@@ -459,18 +450,6 @@ fun BatchPhotoScreenContent(
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
-                    }
-                }
-
-                val onOpenGalleryClick = {
-                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                        type = "image/*"
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                    }
-                    try {
-                        context.startActivity(intent)
-                    } catch (_: ActivityNotFoundException) {
-                        Toast.makeText(context, "No gallery app found", Toast.LENGTH_SHORT).show()
                     }
                 }
 
@@ -498,8 +477,6 @@ fun BatchPhotoScreenContent(
                                     .fillMaxHeight(),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                BatchFinishedHeader(doneCount = summary.done)
-
                                 LazyColumn(
                                     modifier = Modifier
                                         .weight(1f)
@@ -522,21 +499,12 @@ fun BatchPhotoScreenContent(
                                     .verticalScroll(rememberScrollState()),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                BatchSummaryCard(
+                                BatchResultSummaryCard(
                                     summary = summary,
-                                    formattedSize = formattedSize
-                                )
-
-                                BatchFinishedActions(
-                                    canShare = canShare,
-                                    shareLabel = shareLabel,
-                                    shareContentDescription = shareContentDescription,
-                                    onShareClick = onShareClick,
-                                    hasDone = summary.done > 0,
-                                    onOpenGalleryClick = onOpenGalleryClick,
-                                    hasFailed = summary.failed > 0,
+                                    onShareAll = onShareClick,
                                     onRetryFailed = { viewModel.retryFailed() },
-                                    onStartAnother = {
+                                    onViewCreations = onViewCreations,
+                                    onPrepareAnother = {
                                         viewModel.reset()
                                         onBack()
                                     }
@@ -550,11 +518,15 @@ fun BatchPhotoScreenContent(
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            BatchFinishedHeader(doneCount = summary.done)
-
-                            BatchSummaryCard(
+                            BatchResultSummaryCard(
                                 summary = summary,
-                                formattedSize = formattedSize
+                                onShareAll = onShareClick,
+                                onRetryFailed = { viewModel.retryFailed() },
+                                onViewCreations = onViewCreations,
+                                onPrepareAnother = {
+                                    viewModel.reset()
+                                    onBack()
+                                }
                             )
 
                             LazyColumn(
@@ -570,32 +542,21 @@ fun BatchPhotoScreenContent(
                                     BatchStatusItemRow(item = item, reducedMotion = reducedMotion)
                                 }
                             }
-
-                            BatchFinishedActions(
-                                canShare = canShare,
-                                shareLabel = shareLabel,
-                                shareContentDescription = shareContentDescription,
-                                onShareClick = onShareClick,
-                                hasDone = summary.done > 0,
-                                onOpenGalleryClick = onOpenGalleryClick,
-                                hasFailed = summary.failed > 0,
-                                onRetryFailed = { viewModel.retryFailed() },
-                                onStartAnother = {
-                                    viewModel.reset()
-                                    onBack()
-                                }
-                            )
                         }
                     } else {
                         Column(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            BatchFinishedHeader(doneCount = summary.done)
-
-                            BatchSummaryCard(
+                            BatchResultSummaryCard(
                                 summary = summary,
-                                formattedSize = formattedSize
+                                onShareAll = onShareClick,
+                                onRetryFailed = { viewModel.retryFailed() },
+                                onViewCreations = onViewCreations,
+                                onPrepareAnother = {
+                                    viewModel.reset()
+                                    onBack()
+                                }
                             )
 
                             LazyColumn(
@@ -611,21 +572,6 @@ fun BatchPhotoScreenContent(
                                     BatchStatusItemRow(item = item, reducedMotion = reducedMotion)
                                 }
                             }
-
-                            BatchFinishedActions(
-                                canShare = canShare,
-                                shareLabel = shareLabel,
-                                shareContentDescription = shareContentDescription,
-                                onShareClick = onShareClick,
-                                hasDone = summary.done > 0,
-                                onOpenGalleryClick = onOpenGalleryClick,
-                                hasFailed = summary.failed > 0,
-                                onRetryFailed = { viewModel.retryFailed() },
-                                onStartAnother = {
-                                    viewModel.reset()
-                                    onBack()
-                                }
-                            )
                         }
                     }
                 }
