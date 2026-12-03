@@ -750,11 +750,11 @@ class FlowDeckInstrumentedTest {
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
                     done = snap?.state == BatchState.Finished &&
-                        "Batch ready" in texts &&
+                        "Batch complete" in texts &&
                         "Prepared: 2" in texts &&
                         "Done" in texts &&
-                        "Open Gallery" in texts &&
-                        "Start another batch" in texts
+                        "View creations" in texts &&
+                        "Prepare another batch" in texts
                 }
                 done
             }
