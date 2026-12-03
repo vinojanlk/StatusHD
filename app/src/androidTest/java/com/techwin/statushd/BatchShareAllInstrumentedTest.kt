@@ -196,7 +196,7 @@ class BatchShareAllInstrumentedTest {
                 var ok = false
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
-                    ok = "Batch finished" in texts && texts.none { it.startsWith("Share") }
+                    ok = "Batch completed with issues" in texts && texts.none { it.startsWith("Share") }
                 }
                 ok
             }
@@ -467,7 +467,7 @@ class BatchShareAllInstrumentedTest {
                 var ok = false
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
-                    ok = "Share all (2)" in texts && "Open Gallery" in texts && "Start another batch" in texts
+                    ok = "Share all (2)" in texts && "View creations" in texts && "Prepare another batch" in texts
                 }
                 ok
             }
@@ -493,8 +493,8 @@ class BatchShareAllInstrumentedTest {
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
                     val shareNode = findNodeByText(activity, "Share all (2)")
-                    val galleryNode = findNodeByText(activity, "Open Gallery")
-                    val anotherNode = findNodeByText(activity, "Start another batch")
+                    val galleryNode = findNodeByText(activity, "View creations")
+                    val anotherNode = findNodeByText(activity, "Prepare another batch")
                     val minHeightPx = with(Density(activity)) { 48.dp.toPx() }
                     ok = shareNode != null &&
                         galleryNode != null &&

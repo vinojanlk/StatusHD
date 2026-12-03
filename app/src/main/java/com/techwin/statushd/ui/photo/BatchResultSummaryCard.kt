@@ -1,10 +1,9 @@
 package com.techwin.statushd.ui.photo
 
 import android.text.format.Formatter
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -35,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -67,56 +67,59 @@ fun BatchResultSummaryCard(
     val stateTransitionMs = if (reducedMotion) 0 else 220
     val initialY = if (reducedMotion) 0 else 8
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(animationSpec = tween(stateTransitionMs)) +
-                slideInVertically(
-                    animationSpec = tween(stateTransitionMs),
-                    initialOffsetY = { initialY }
-                ),
+    val alpha by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(stateTransitionMs)
+    )
+    val offsetY by animateDpAsState(
+        targetValue = if (visible) 0.dp else initialY.dp,
+        animationSpec = tween(stateTransitionMs)
+    )
+
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        ),
         modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                this.alpha = alpha
+                this.translationY = offsetY.toPx()
+            }
     ) {
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
-            ),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            BoxWithConstraints {
-                val useLandscapeSplit = maxWidth > 520.dp
-                if (useLandscapeSplit) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            SummaryAndFailures(summary)
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            Totals(summary)
-                            Actions(summary, onShareAll, onRetryFailed, onViewCreations, onPrepareAnother)
-                        }
-                    }
-                } else {
+        BoxWithConstraints {
+            val useLandscapeSplit = maxWidth > 520.dp
+            if (useLandscapeSplit) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp),
+                        modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         SummaryAndFailures(summary)
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
                         Totals(summary)
                         Actions(summary, onShareAll, onRetryFailed, onViewCreations, onPrepareAnother)
                     }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    SummaryAndFailures(summary)
+                    Totals(summary)
+                    Actions(summary, onShareAll, onRetryFailed, onViewCreations, onPrepareAnother)
                 }
             }
         }
@@ -228,15 +231,22 @@ private fun Actions(
         modifier = Modifier.fillMaxWidth()
     ) {
         if (summary.preparedCount > 0) {
+            val shareLabel = if (summary.uniqueOutputCount == 1) {
+                stringResource(R.string.batch_share_single)
+            } else {
+                stringResource(R.string.batch_share_all, summary.uniqueOutputCount)
+            }
+            val shareContentDescription = if (summary.uniqueOutputCount == 1) {
+                stringResource(R.string.batch_share_single_cd)
+            } else {
+                stringResource(R.string.batch_share_all_cd, summary.uniqueOutputCount)
+            }
             Button(
                 onClick = onShareAll,
-                modifier = Modifier.heightIn(min = 48.dp)
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .semantics { contentDescription = shareContentDescription }
             ) {
-                val shareLabel = if (summary.uniqueOutputCount == 1) {
-                    stringResource(R.string.batch_share_single)
-                } else {
-                    stringResource(R.string.batch_share_all, summary.uniqueOutputCount)
-                }
                 Text(shareLabel)
             }
         }

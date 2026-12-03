@@ -171,7 +171,7 @@ class BatchPhotoRotationInstrumentedTest {
                     val texts = findComposeTexts(activity)
                     val isBatchUi = "Preparing photos" in texts ||
                         "Stopping batch..." in texts ||
-                        "Batch ready" in texts
+                        "Batch complete" in texts
                     val isSinglePhotoUi = "Sharper photos, lighter files" in texts
                     batchScreenVisible = isBatchUi && !isSinglePhotoUi
                 }
@@ -189,7 +189,7 @@ class BatchPhotoRotationInstrumentedTest {
                 if (recreatedViewModel.snapshot.value?.state == BatchState.Finished) {
                     scenario.onActivity { activity ->
                         val texts = findComposeTexts(activity)
-                        finishedUiAndState = "Batch ready" in texts && "Prepared: 3" in texts
+                        finishedUiAndState = "Batch complete" in texts && "Prepared: 3" in texts
                     }
                 }
                 finishedUiAndState
@@ -208,7 +208,7 @@ class BatchPhotoRotationInstrumentedTest {
 
             scenario.onActivity { activity ->
                 val texts = findComposeTexts(activity)
-                assertTrue("Expected Batch ready text", "Batch ready" in texts)
+                assertTrue("Expected Batch ready text", "Batch complete" in texts)
                 assertTrue("Expected Prepared: 3 text", "Prepared: 3" in texts)
                 assertFalse("Single photo screen must not be active", "Sharper photos, lighter files" in texts)
             }
