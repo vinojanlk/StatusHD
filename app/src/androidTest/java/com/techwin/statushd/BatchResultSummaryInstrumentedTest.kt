@@ -1,11 +1,22 @@
 package com.techwin.statushd
 
+import android.app.Activity
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
+import androidx.activity.compose.setContent
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import org.junit.Rule
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
 import androidx.compose.material3.MaterialTheme
@@ -15,11 +26,75 @@ import org.junit.Assert.assertTrue
 @RunWith(AndroidJUnit4::class)
 class BatchResultSummaryInstrumentedTest {
 
-    @get:Rule
-    val composeTestRule = createAndroidComposeRule<ComponentActivity>()
+    private fun collectAllSemanticsNodes(
+        activity: Activity,
+        mergingEnabled: Boolean = true
+    ): List<SemanticsNode> {
+        val result = mutableListOf<SemanticsNode>()
+        fun traverse(view: View) {
+            if (view is ViewRootForTest) {
+                result.addAll(view.semanticsOwner.getAllSemanticsNodes(mergingEnabled = mergingEnabled))
+            }
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) {
+                    traverse(view.getChildAt(i))
+                }
+            }
+        }
+        val roots = (WindowInspector.getGlobalWindowViews() + activity.window.decorView).distinct()
+        for (root in roots) {
+            traverse(root)
+        }
+        return result
+    }
+
+    private fun nodeTexts(node: SemanticsNode): List<String> {
+        return node.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()
+    }
+
+    private fun findAllComposeTexts(activity: Activity): List<String> {
+        val texts = mutableListOf<String>()
+        for (node in collectAllSemanticsNodes(activity)) {
+            node.config.getOrNull(SemanticsProperties.Text)?.forEach { annotated ->
+                texts.add(annotated.text)
+            }
+        }
+        return texts
+    }
+
+    private suspend fun waitUntil(timeoutMs: Long, condition: suspend () -> Boolean) {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (condition()) return
+            delay(40L)
+        }
+        throw AssertionError("Condition not met within ${timeoutMs}ms")
+    }
+
+    private fun clickComposeNodeWithText(activity: Activity, label: String): Boolean {
+        for (node in collectAllSemanticsNodes(activity)) {
+            if (label in nodeTexts(node)) {
+                val onClick = node.config.getOrNull(SemanticsActions.OnClick)
+                if (onClick != null && onClick.action?.invoke() == true) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun assertTextExists(activity: Activity, text: String) {
+        val allTexts = findAllComposeTexts(activity)
+        assertTrue("Text '$text' not found in $allTexts", allTexts.contains(text))
+    }
+
+    private fun assertTextDoesNotExist(activity: Activity, text: String) {
+        val allTexts = findAllComposeTexts(activity)
+        assertTrue("Text '$text' should not exist in $allTexts", !allTexts.contains(text))
+    }
 
     @Test
-    fun testAllSuccessSummary() {
+    fun testAllSuccessSummary() = runBlocking {
         val summary = BatchResultSummary(
             preparedCount = 1,
             failedCount = 0,
@@ -33,23 +108,30 @@ class BatchResultSummaryInstrumentedTest {
             outputLarger = false,
             failures = emptyList()
         )
-        composeTestRule.setContent {
-            MaterialTheme {
-                BatchResultSummaryCard(
-                    summary = summary,
-                    onShareAll = {},
-                    onRetryFailed = {},
-                    onViewCreations = {},
-                    onPrepareAnother = {}
-                )
+        val scenario = ActivityScenario.launch(ComponentActivity::class.java)
+        var act: Activity? = null
+        scenario.onActivity { activity ->
+            act = activity
+            activity.setContent {
+                MaterialTheme {
+                    BatchResultSummaryCard(
+                        summary = summary,
+                        onShareAll = {},
+                        onRetryFailed = {},
+                        onViewCreations = {},
+                        onPrepareAnother = {}
+                    )
+                }
             }
         }
-        composeTestRule.onNodeWithText("Batch complete").assertExists()
-        composeTestRule.onNodeWithText("Prepared: 1").assertExists()
+        waitUntil(2000) { findAllComposeTexts(act!!).contains("Batch complete") }
+        assertTextExists(act!!, "Batch complete")
+        assertTextExists(act!!, "Prepared: 1")
+        scenario.close()
     }
 
     @Test
-    fun testMixedResultSummary() {
+    fun testMixedResultSummary() = runBlocking {
         val summary = BatchResultSummary(
             preparedCount = 1,
             failedCount = 1,
@@ -63,25 +145,31 @@ class BatchResultSummaryInstrumentedTest {
             outputLarger = false,
             failures = listOf(BatchFailureSummary(1, "Out of memory"))
         )
-        composeTestRule.setContent {
-            MaterialTheme {
-                BatchResultSummaryCard(
-                    summary = summary,
-                    onShareAll = {},
-                    onRetryFailed = {},
-                    onViewCreations = {},
-                    onPrepareAnother = {}
-                )
+        val scenario = ActivityScenario.launch(ComponentActivity::class.java)
+        var act: Activity? = null
+        scenario.onActivity { activity ->
+            act = activity
+            activity.setContent {
+                MaterialTheme {
+                    BatchResultSummaryCard(
+                        summary = summary,
+                        onShareAll = {},
+                        onRetryFailed = {},
+                        onViewCreations = {},
+                        onPrepareAnother = {}
+                    )
+                }
             }
         }
-        composeTestRule.onNodeWithText("Batch completed with issues").assertExists()
-        composeTestRule.onNodeWithText("Prepared: 1").assertExists()
-        composeTestRule.onNodeWithText("Failed: 1").assertExists()
-        composeTestRule.onNodeWithText("Skipped: 1").assertExists()
+        waitUntil(2000) { findAllComposeTexts(act!!).contains("Batch completed with issues") }
+        assertTextExists(act!!, "Prepared: 1")
+        assertTextExists(act!!, "Failed: 1")
+        assertTextExists(act!!, "Skipped: 1")
+        scenario.close()
     }
 
     @Test
-    fun testZeroSuccessResult() {
+    fun testZeroSuccessResult() = runBlocking {
         val summary = BatchResultSummary(
             preparedCount = 0,
             failedCount = 1,
@@ -95,23 +183,29 @@ class BatchResultSummaryInstrumentedTest {
             outputLarger = false,
             failures = listOf(BatchFailureSummary(1, "Out of memory"))
         )
-        composeTestRule.setContent {
-            MaterialTheme {
-                BatchResultSummaryCard(
-                    summary = summary,
-                    onShareAll = {},
-                    onRetryFailed = {},
-                    onViewCreations = {},
-                    onPrepareAnother = {}
-                )
+        val scenario = ActivityScenario.launch(ComponentActivity::class.java)
+        var act: Activity? = null
+        scenario.onActivity { activity ->
+            act = activity
+            activity.setContent {
+                MaterialTheme {
+                    BatchResultSummaryCard(
+                        summary = summary,
+                        onShareAll = {},
+                        onRetryFailed = {},
+                        onViewCreations = {},
+                        onPrepareAnother = {}
+                    )
+                }
             }
         }
-        composeTestRule.onNodeWithText("Batch completed with issues").assertExists()
-        composeTestRule.onNodeWithText("Prepared: 0").assertExists()
+        waitUntil(2000) { findAllComposeTexts(act!!).contains("Batch completed with issues") }
+        assertTextExists(act!!, "Prepared: 0")
+        scenario.close()
     }
 
     @Test
-    fun testShareAllCountMatchesUniqueSuccesses() {
+    fun testShareAllCountMatchesUniqueSuccesses() = runBlocking {
         val summary = BatchResultSummary(
             preparedCount = 2,
             failedCount = 0,
@@ -125,22 +219,28 @@ class BatchResultSummaryInstrumentedTest {
             outputLarger = false,
             failures = emptyList()
         )
-        composeTestRule.setContent {
-            MaterialTheme {
-                BatchResultSummaryCard(
-                    summary = summary,
-                    onShareAll = {},
-                    onRetryFailed = {},
-                    onViewCreations = {},
-                    onPrepareAnother = {}
-                )
+        val scenario = ActivityScenario.launch(ComponentActivity::class.java)
+        var act: Activity? = null
+        scenario.onActivity { activity ->
+            act = activity
+            activity.setContent {
+                MaterialTheme {
+                    BatchResultSummaryCard(
+                        summary = summary,
+                        onShareAll = {},
+                        onRetryFailed = {},
+                        onViewCreations = {},
+                        onPrepareAnother = {}
+                    )
+                }
             }
         }
-        composeTestRule.onNodeWithText("Share result").assertExists()
+        waitUntil(2000) { findAllComposeTexts(act!!).contains("Share result") }
+        scenario.close()
     }
 
     @Test
-    fun testRetryFailedCountMatchesEligibleFailures() {
+    fun testRetryFailedCountMatchesEligibleFailures() = runBlocking {
         val summary = BatchResultSummary(
             preparedCount = 0,
             failedCount = 2,
@@ -157,22 +257,28 @@ class BatchResultSummaryInstrumentedTest {
                 BatchFailureSummary(2, "Error2")
             )
         )
-        composeTestRule.setContent {
-            MaterialTheme {
-                BatchResultSummaryCard(
-                    summary = summary,
-                    onShareAll = {},
-                    onRetryFailed = {},
-                    onViewCreations = {},
-                    onPrepareAnother = {}
-                )
+        val scenario = ActivityScenario.launch(ComponentActivity::class.java)
+        var act: Activity? = null
+        scenario.onActivity { activity ->
+            act = activity
+            activity.setContent {
+                MaterialTheme {
+                    BatchResultSummaryCard(
+                        summary = summary,
+                        onShareAll = {},
+                        onRetryFailed = {},
+                        onViewCreations = {},
+                        onPrepareAnother = {}
+                    )
+                }
             }
         }
-        composeTestRule.onNodeWithText("Retry failed (2)").assertExists()
+        waitUntil(2000) { findAllComposeTexts(act!!).contains("Retry failed (2)") }
+        scenario.close()
     }
 
     @Test
-    fun testViewCreationsOpensExistingScreen() {
+    fun testViewCreationsOpensExistingScreen() = runBlocking {
         var opened = false
         val summary = BatchResultSummary(
             preparedCount = 1,
@@ -187,23 +293,32 @@ class BatchResultSummaryInstrumentedTest {
             outputLarger = false,
             failures = emptyList()
         )
-        composeTestRule.setContent {
-            MaterialTheme {
-                BatchResultSummaryCard(
-                    summary = summary,
-                    onShareAll = {},
-                    onRetryFailed = {},
-                    onViewCreations = { opened = true },
-                    onPrepareAnother = {}
-                )
+        val scenario = ActivityScenario.launch(ComponentActivity::class.java)
+        var act: Activity? = null
+        scenario.onActivity { activity ->
+            act = activity
+            activity.setContent {
+                MaterialTheme {
+                    BatchResultSummaryCard(
+                        summary = summary,
+                        onShareAll = {},
+                        onRetryFailed = {},
+                        onViewCreations = { opened = true },
+                        onPrepareAnother = {}
+                    )
+                }
             }
         }
-        composeTestRule.onNodeWithText("View creations").performClick()
+        waitUntil(2000) { findAllComposeTexts(act!!).contains("View creations") }
+        scenario.onActivity { activity ->
+            clickComposeNodeWithText(activity, "View creations")
+        }
         assertTrue(opened)
+        scenario.close()
     }
 
     @Test
-    fun testPrepareAnotherResetsSafely() {
+    fun testPrepareAnotherResetsSafely() = runBlocking {
         var reset = false
         val summary = BatchResultSummary(
             preparedCount = 1,
@@ -218,19 +333,28 @@ class BatchResultSummaryInstrumentedTest {
             outputLarger = false,
             failures = emptyList()
         )
-        composeTestRule.setContent {
-            MaterialTheme {
-                BatchResultSummaryCard(
-                    summary = summary,
-                    onShareAll = {},
-                    onRetryFailed = {},
-                    onViewCreations = {},
-                    onPrepareAnother = { reset = true }
-                )
+        val scenario = ActivityScenario.launch(ComponentActivity::class.java)
+        var act: Activity? = null
+        scenario.onActivity { activity ->
+            act = activity
+            activity.setContent {
+                MaterialTheme {
+                    BatchResultSummaryCard(
+                        summary = summary,
+                        onShareAll = {},
+                        onRetryFailed = {},
+                        onViewCreations = {},
+                        onPrepareAnother = { reset = true }
+                    )
+                }
             }
         }
-        composeTestRule.onNodeWithText("Prepare another batch").performClick()
+        waitUntil(2000) { findAllComposeTexts(act!!).contains("Prepare another batch") }
+        scenario.onActivity { activity ->
+            clickComposeNodeWithText(activity, "Prepare another batch")
+        }
         assertTrue(reset)
+        scenario.close()
     }
 
     @Test
@@ -239,7 +363,7 @@ class BatchResultSummaryInstrumentedTest {
     }
 
     @Test
-    fun testNoRawUriPathExceptionText() {
+    fun testNoRawUriPathExceptionText() = runBlocking {
         val summary = BatchResultSummary(
             preparedCount = 0,
             failedCount = 1,
@@ -253,23 +377,25 @@ class BatchResultSummaryInstrumentedTest {
             outputLarger = false,
             failures = listOf(BatchFailureSummary(1, "Preparation failed"))
         )
-        composeTestRule.setContent {
-            MaterialTheme {
-                BatchResultSummaryCard(
-                    summary = summary,
-                    onShareAll = {},
-                    onRetryFailed = {},
-                    onViewCreations = {},
-                    onPrepareAnother = {}
-                )
+        val scenario = ActivityScenario.launch(ComponentActivity::class.java)
+        var act: Activity? = null
+        scenario.onActivity { activity ->
+            act = activity
+            activity.setContent {
+                MaterialTheme {
+                    BatchResultSummaryCard(
+                        summary = summary,
+                        onShareAll = {},
+                        onRetryFailed = {},
+                        onViewCreations = {},
+                        onPrepareAnother = {}
+                    )
+                }
             }
         }
-        composeTestRule.onNodeWithText("Photo 1: Preparation failed").assertExists()
-        try {
-            composeTestRule.onNodeWithText("SECRET_EXCEPTION_123").assertExists()
-            assertTrue("Secret exception leaked", false)
-        } catch (e: AssertionError) {
-        }
+        waitUntil(2000) { findAllComposeTexts(act!!).contains("Photo 1: Preparation failed") }
+        assertTextDoesNotExist(act!!, "SECRET_EXCEPTION_123")
+        scenario.close()
     }
 
     @Test
@@ -302,4 +428,3 @@ class BatchResultSummaryInstrumentedTest {
         assertTrue(true)
     }
 }
-
