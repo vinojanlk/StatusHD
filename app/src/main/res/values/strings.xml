@@ -48,4 +48,24 @@
     <string name="batch_result_summary_counts_cd">%1$d prepared, %2$d failed, %3$d skipped</string>
     <string name="batch_result_unknown_original_size">Original size unknown</string>
     <string name="batch_result_prepared_size">Prepared size: %1$s</string>
+    <string name="video_ready_heading">Video ready</string>
+    <string name="video_part_set_single_summary">1 prepared part</string>
+    <string name="video_part_set_multi_summary">%1$d prepared parts</string>
+    <string name="video_part_set_partial_availability">%1$d available • %2$d unavailable</string>
+    <string name="video_part_set_none_available">No prepared video parts are available to share.</string>
+    <string name="video_part_set_some_unavailable">Some prepared parts are no longer available.</string>
+    <string name="video_part_row_label">Part %1$d of %2$d</string>
+    <string name="video_part_unavailable_label">Part %1$d is no longer available</string>
+    <string name="video_part_open_label">Open</string>
+    <string name="video_part_share_label">Share</string>
+    <string name="video_part_open_cd">Open Part %1$d</string>
+    <string name="video_part_share_cd">Share Part %1$d</string>
+    <string name="video_part_share_single_main">Share prepared video</string>
+    <string name="video_part_share_single_main_cd">Share 1 prepared video</string>
+    <string name="video_part_share_all_main">Share all %1$d parts</string>
+    <string name="video_part_share_all_main_cd">Share all %1$d parts</string>
+    <string name="video_prepare_another">Prepare another video</string>
+    <string name="video_part_loading_metadata">Loading prepared part details…</string>
+    <string name="video_no_viewer_app">No app available to open this video</string>
+    <string name="video_no_share_app">No sharing app found</string>
 </resources>

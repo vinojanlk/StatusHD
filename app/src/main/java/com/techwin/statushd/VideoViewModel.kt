@@ -1,6 +1,7 @@
 package com.techwin.statushd
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
@@ -16,6 +17,13 @@ import com.techwin.statushd.feature.recent.RecentCreationMediaType
 import com.techwin.statushd.feature.recent.RecentCreationOrigin
 import com.techwin.statushd.feature.recent.RecentCreationsMetadataReader
 import com.techwin.statushd.feature.recent.RecentCreationsRepository
+import com.techwin.statushd.feature.video.VideoPartAvailability
+import com.techwin.statushd.feature.video.VideoPartInput
+import com.techwin.statushd.feature.video.VideoPartItem
+import com.techwin.statushd.feature.video.VideoPartMetadataReader
+import com.techwin.statushd.feature.video.VideoPartSet
+import com.techwin.statushd.feature.video.VideoPartSetIntents
+import com.techwin.statushd.feature.video.VideoPartSetPolicy
 import com.techwin.statushd.storage.AndroidSourceSizeProvider
 import com.techwin.statushd.storage.AvailableStorageProvider
 import com.techwin.statushd.storage.SourceSizeProvider
@@ -30,12 +38,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
 
 enum class QualityMode(val title: String, val bitRateKbps: Int, val splitTime: Int, val maxW: Int, val maxH: Int, val desc: String) {
     FULL_HD("Full HD Detail", 3600, 30, 1080, 1920, "1080p • 30s split • High Quality"),
@@ -55,6 +66,12 @@ data class UiState(
     val completedUris: List<Uri> = emptyList(),
     val error: String? = null
 )
+
+sealed interface VideoPartSetUiState {
+    data object Idle : VideoPartSetUiState
+    data object Loading : VideoPartSetUiState
+    data class Ready(val partSet: VideoPartSet) : VideoPartSetUiState
+}
 
 interface VideoWorkScheduler {
     val workInfosFlow: Flow<List<WorkInfo>>
@@ -168,6 +185,17 @@ class VideoViewModel @JvmOverloads constructor(
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
+    private val _videoPartSetState = MutableStateFlow<VideoPartSetUiState>(VideoPartSetUiState.Idle)
+    val videoPartSetState: StateFlow<VideoPartSetUiState> = _videoPartSetState.asStateFlow()
+
+    private val _isShareActionPending = MutableStateFlow(false)
+    val isShareActionPending: StateFlow<Boolean> = _isShareActionPending.asStateFlow()
+
+    private var lastSucceededWorkId: UUID? = null
+    private var lastSucceededUris: List<String> = emptyList()
+    private var dismissedSuccessWorkId: UUID? = null
+    private var loadPartsJob: Job? = null
+
     private val preflightCoordinator = VideoPreflightCoordinator(
         scope = viewModelScope,
         sourceSizeProvider = sourceSizeProvider,
@@ -184,13 +212,47 @@ class VideoViewModel @JvmOverloads constructor(
                 val workInfo = workInfos.firstOrNull() ?: return@collect
                 when (workInfo.state) {
                     WorkInfo.State.RUNNING -> {
+                        dismissedSuccessWorkId = null
+                        lastSucceededWorkId = null
+                        lastSucceededUris = emptyList()
+                        loadPartsJob?.cancel()
+                        _videoPartSetState.value = VideoPartSetUiState.Idle
                         val progress = workInfo.progress.getInt("progress", 0)
                         _uiState.update { it.copy(isProcessing = true, progress = progress, error = null) }
                     }
                     WorkInfo.State.SUCCEEDED -> {
                         preflightCoordinator.clearWarning()
+                        if (dismissedSuccessWorkId != null && dismissedSuccessWorkId == workInfo.id) {
+                            return@collect
+                        }
+
                         val urisStrArray = workInfo.outputData.getStringArray("savedUris")
-                        val urisList = urisStrArray?.map { str -> str.toUri() } ?: emptyList()
+                        val rawList = urisStrArray?.toList().orEmpty()
+                        val sourceUriStr = _uiState.value.selectedVideoUri?.toString()
+                        val mode = _uiState.value.selectedMode
+
+                        val sanitizedSet = VideoPartSetPolicy.build(
+                            outputs = rawList.map { VideoPartInput(outputIdentifier = it) },
+                            modeLabel = mode.title,
+                            sourceIdentifier = sourceUriStr
+                        )
+                        val validUriStrings = sanitizedSet?.parts?.map { it.outputIdentifier }.orEmpty()
+                        val urisList = validUriStrings.map { it.toUri() }
+
+                        if (lastSucceededWorkId == workInfo.id && lastSucceededUris == rawList) {
+                            _uiState.update {
+                                it.copy(
+                                    isProcessing = false,
+                                    progress = 100,
+                                    completedUris = urisList
+                                )
+                            }
+                            return@collect
+                        }
+
+                        lastSucceededWorkId = workInfo.id
+                        lastSucceededUris = rawList
+
                         _uiState.update {
                             it.copy(
                                 isProcessing = false,
@@ -198,52 +260,62 @@ class VideoViewModel @JvmOverloads constructor(
                                 completedUris = urisList
                             )
                         }
-                        if (!urisStrArray.isNullOrEmpty()) {
-                            val mode = _uiState.value.selectedMode
-                            val partCount = urisStrArray.size
-                            val baseTime = System.currentTimeMillis()
-                            viewModelScope.launch(ioDispatcher) {
-                                try {
-                                    val creations = urisStrArray.mapIndexed { index, uriStr ->
-                                        val uri = uriStr.toUri()
-                                        val metadata = RecentCreationsMetadataReader.readVideoMetadata(
-                                            context = getApplication(),
-                                            uri = uri
-                                        )
-                                        RecentCreation(
-                                            id = RecentCreation.generateId(uriStr),
-                                            outputUri = uriStr,
-                                            mediaType = RecentCreationMediaType.VIDEO,
-                                            origin = RecentCreationOrigin.VIDEO,
-                                            outputMode = mode.name,
-                                            mimeType = metadata.mimeType ?: "video/mp4",
-                                            displayName = metadata.displayName,
-                                            sizeBytes = metadata.sizeBytes,
-                                            width = metadata.width,
-                                            height = metadata.height,
-                                            durationMs = metadata.durationMs,
-                                            videoPartIndex = index + 1,
-                                            videoPartCount = partCount,
-                                            createdAtEpochMs = baseTime,
-                                            availability = RecentCreationAvailability.AVAILABLE
-                                        )
-                                    }
-                                    recentCreationsRepository.recordAll(creations)
-                                } catch (cancellation: CancellationException) {
-                                    throw cancellation
-                                } catch (_: Exception) {
-                                    // Secondary bookkeeping never alters UI state
+
+                        if (validUriStrings.isEmpty()) {
+                            loadPartsJob?.cancel()
+                            _videoPartSetState.value = VideoPartSetUiState.Idle
+                            return@collect
+                        }
+
+                        loadVideoPartSet(validUriStrings, mode.title, sourceUriStr)
+
+                        val partCount = validUriStrings.size
+                        val baseTime = System.currentTimeMillis()
+                        viewModelScope.launch(ioDispatcher) {
+                            try {
+                                val creations = validUriStrings.mapIndexed { index, uriStr ->
+                                    val uri = uriStr.toUri()
+                                    val metadata = RecentCreationsMetadataReader.readVideoMetadata(
+                                        context = getApplication(),
+                                        uri = uri
+                                    )
+                                    RecentCreation(
+                                        id = RecentCreation.generateId(uriStr),
+                                        outputUri = uriStr,
+                                        mediaType = RecentCreationMediaType.VIDEO,
+                                        origin = RecentCreationOrigin.VIDEO,
+                                        outputMode = mode.name,
+                                        mimeType = metadata.mimeType ?: "video/mp4",
+                                        displayName = metadata.displayName,
+                                        sizeBytes = metadata.sizeBytes,
+                                        width = metadata.width,
+                                        height = metadata.height,
+                                        durationMs = metadata.durationMs,
+                                        videoPartIndex = index + 1,
+                                        videoPartCount = partCount,
+                                        createdAtEpochMs = baseTime,
+                                        availability = RecentCreationAvailability.AVAILABLE
+                                    )
                                 }
+                                recentCreationsRepository.recordAll(creations)
+                            } catch (cancellation: CancellationException) {
+                                throw cancellation
+                            } catch (_: Exception) {
+                                // Secondary bookkeeping never alters UI state
                             }
                         }
                     }
                     WorkInfo.State.FAILED -> {
                         preflightCoordinator.clearWarning()
+                        loadPartsJob?.cancel()
+                        _videoPartSetState.value = VideoPartSetUiState.Idle
                         val error = workInfo.outputData.getString("error") ?: "Processing failed"
                         _uiState.update { it.copy(isProcessing = false, error = error) }
                     }
                     WorkInfo.State.CANCELLED -> {
                         preflightCoordinator.clearWarning()
+                        loadPartsJob?.cancel()
+                        _videoPartSetState.value = VideoPartSetUiState.Idle
                         _uiState.update { it.copy(isProcessing = false, error = "Cancelled by user") }
                     }
                     else -> {}
@@ -252,8 +324,37 @@ class VideoViewModel @JvmOverloads constructor(
         }
     }
 
+    private fun loadVideoPartSet(
+        outputIdentifiers: List<String>,
+        modeLabel: String,
+        sourceIdentifier: String?
+    ) {
+        loadPartsJob?.cancel()
+        _videoPartSetState.value = VideoPartSetUiState.Loading
+        loadPartsJob = viewModelScope.launch {
+            val inspected = withContext(ioDispatcher) {
+                VideoPartMetadataReader.inspectParts(getApplication(), outputIdentifiers)
+            }
+            val partSet = VideoPartSetPolicy.build(
+                outputs = inspected,
+                modeLabel = modeLabel,
+                sourceIdentifier = sourceIdentifier
+            )
+            _videoPartSetState.value = if (partSet != null) {
+                VideoPartSetUiState.Ready(partSet)
+            } else {
+                VideoPartSetUiState.Idle
+            }
+        }
+    }
+
     fun selectVideo(uri: Uri, duration: Long, width: Int, height: Int, bitrateKbps: Int) {
         preflightCoordinator.clearAll()
+        loadPartsJob?.cancel()
+        if (lastSucceededWorkId != null) {
+            dismissedSuccessWorkId = lastSucceededWorkId
+        }
+        _videoPartSetState.value = VideoPartSetUiState.Idle
         val isPortrait = height >= width
         _uiState.update {
             it.copy(
@@ -310,6 +411,11 @@ class VideoViewModel @JvmOverloads constructor(
     private fun enqueueVideoWork(currentState: UiState) {
         val uri = currentState.selectedVideoUri ?: return
 
+        dismissedSuccessWorkId = null
+        lastSucceededWorkId = null
+        lastSucceededUris = emptyList()
+        loadPartsJob?.cancel()
+        _videoPartSetState.value = VideoPartSetUiState.Idle
         _uiState.update { it.copy(isProcessing = true, progress = 0, error = null, completedUris = emptyList()) }
 
         val preserveOriginal = StorageEstimatePolicy.isPreserveOriginal(
@@ -331,6 +437,152 @@ class VideoViewModel @JvmOverloads constructor(
             mode = currentState.selectedMode,
             preserveOriginal = preserveOriginal
         )
+    }
+
+    fun prepareOpenPart(
+        part: VideoPartItem,
+        onLaunch: (Intent) -> Unit,
+        onNotice: (String) -> Unit
+    ) {
+        if (_isShareActionPending.value) return
+        _isShareActionPending.value = true
+        viewModelScope.launch {
+            try {
+                val available = withContext(ioDispatcher) {
+                    VideoPartMetadataReader.isOutputAvailable(getApplication(), part.outputIdentifier)
+                }
+                if (!available) {
+                    val ready = _videoPartSetState.value as? VideoPartSetUiState.Ready
+                    if (ready != null) {
+                        val updated = VideoPartSetPolicy.markUnavailable(
+                            ready.partSet,
+                            setOf(part.outputIdentifier)
+                        )
+                        _videoPartSetState.value = VideoPartSetUiState.Ready(updated)
+                    }
+                    onNotice("Part ${part.ordinal} is no longer available")
+                } else {
+                    val intent = VideoPartSetIntents.createOpenChooser(part)
+                    if (intent != null) {
+                        onLaunch(intent)
+                    } else {
+                        onNotice("Part ${part.ordinal} is no longer available")
+                    }
+                }
+            } finally {
+                _isShareActionPending.value = false
+            }
+        }
+    }
+
+    fun prepareSharePart(
+        part: VideoPartItem,
+        onLaunch: (Intent) -> Unit,
+        onNotice: (String) -> Unit
+    ) {
+        if (_isShareActionPending.value) return
+        _isShareActionPending.value = true
+        viewModelScope.launch {
+            try {
+                val available = withContext(ioDispatcher) {
+                    VideoPartMetadataReader.isOutputAvailable(getApplication(), part.outputIdentifier)
+                }
+                if (!available) {
+                    val ready = _videoPartSetState.value as? VideoPartSetUiState.Ready
+                    val updated = if (ready != null) {
+                        VideoPartSetPolicy.markUnavailable(
+                            ready.partSet,
+                            setOf(part.outputIdentifier)
+                        ).also {
+                            _videoPartSetState.value = VideoPartSetUiState.Ready(it)
+                        }
+                    } else {
+                        null
+                    }
+                    if (updated == null || updated.availableParts == 0) {
+                        onNotice("No prepared video parts are available to share.")
+                    } else {
+                        onNotice("Some prepared parts are no longer available.")
+                    }
+                } else {
+                    val intent = VideoPartSetIntents.createSingleShareChooser(part)
+                    if (intent != null) {
+                        onLaunch(intent)
+                    } else {
+                        onNotice("No prepared video parts are available to share.")
+                    }
+                }
+            } finally {
+                _isShareActionPending.value = false
+            }
+        }
+    }
+
+    fun prepareShareAll(
+        onLaunch: (Intent) -> Unit,
+        onNotice: (String) -> Unit
+    ) {
+        if (_isShareActionPending.value) return
+        val ready = _videoPartSetState.value as? VideoPartSetUiState.Ready ?: return
+        _isShareActionPending.value = true
+        viewModelScope.launch {
+            try {
+                val candidateIds = ready.partSet.parts
+                    .filter { it.availability == VideoPartAvailability.AVAILABLE }
+                    .map { it.outputIdentifier }
+
+                if (candidateIds.isEmpty()) {
+                    onNotice("No prepared video parts are available to share.")
+                    return@launch
+                }
+
+                val newlyUnavailable = withContext(ioDispatcher) {
+                    VideoPartMetadataReader.findUnavailableIdentifiers(getApplication(), candidateIds)
+                }
+
+                val updatedSet = if (newlyUnavailable.isNotEmpty()) {
+                    VideoPartSetPolicy.markUnavailable(ready.partSet, newlyUnavailable).also {
+                        _videoPartSetState.value = VideoPartSetUiState.Ready(it)
+                    }
+                } else {
+                    ready.partSet
+                }
+
+                if (updatedSet.availableParts == 0) {
+                    onNotice("No prepared video parts are available to share.")
+                    return@launch
+                }
+
+                if (newlyUnavailable.isNotEmpty()) {
+                    onNotice("Some prepared parts are no longer available.")
+                }
+
+                val sourceId = _uiState.value.selectedVideoUri?.toString()
+                val intent = VideoPartSetIntents.createShareAllChooser(
+                    partSet = updatedSet,
+                    sourceIdentifier = sourceId
+                )
+                if (intent != null) {
+                    onLaunch(intent)
+                } else {
+                    onNotice("No prepared video parts are available to share.")
+                }
+            } finally {
+                _isShareActionPending.value = false
+            }
+        }
+    }
+
+    fun prepareAnotherVideo() {
+        preflightCoordinator.clearAll()
+        loadPartsJob?.cancel()
+        if (lastSucceededWorkId != null) {
+            dismissedSuccessWorkId = lastSucceededWorkId
+        }
+        _videoPartSetState.value = VideoPartSetUiState.Idle
+        _uiState.update {
+            UiState(selectedMode = it.selectedMode)
+        }
     }
 
     fun cancelProcessing() {
