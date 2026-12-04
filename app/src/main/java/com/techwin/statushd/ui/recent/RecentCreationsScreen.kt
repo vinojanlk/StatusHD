@@ -1,9 +1,41 @@
 package com.techwin.statushd.ui.recent
 
+import android.content.ActivityNotFoundException
+import android.content.ContentResolver
 import android.content.Context
+import android.provider.MediaStore
+import androidx.activity.compose.BackHandler
+import androidx.core.net.toUri
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Deselect
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import com.techwin.statushd.feature.recent.RecentMultiShareIntents
+import com.techwin.statushd.feature.recent.RecentSelectionPolicy
+import com.techwin.statushd.ui.components.FlowDeckMotion
+import com.techwin.statushd.ui.components.rememberFlowDeckReducedMotion
 import android.text.format.Formatter
 import android.widget.Toast
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,10 +80,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +94,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.techwin.statushd.feature.recent.RecentCreation
@@ -71,11 +108,14 @@ import com.techwin.statushd.feature.recent.RecentCreationsPolicy
 import com.techwin.statushd.feature.recent.RecentCreationsViewModel
 import com.techwin.statushd.ui.components.EmptyState
 import com.techwin.statushd.ui.components.TonalBadge
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun RecentCreationsScreen(
     onBack: () -> Unit,
@@ -88,51 +128,228 @@ fun RecentCreationsScreen(
     val selectedFilter by viewModel.selectedFilter.collectAsStateWithLifecycle()
     var showClearDialog by remember { mutableStateOf(false) }
 
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    var selectedIds by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    var isPreparingShare by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    val reducedMotion = rememberFlowDeckReducedMotion()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    BackHandler(enabled = selectionMode) {
+        selectionMode = false
+        selectedIds = emptySet()
+    }
+
     LaunchedEffect(Unit) {
         viewModel.reconcileAvailability()
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.reconcileAvailability()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Recent creations",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+            val animDuration = FlowDeckMotion.resolveDuration(FlowDeckMotion.QUICK_MS, reducedMotion)
+            AnimatedContent(
+                targetState = selectionMode,
+                transitionSpec = { fadeIn(tween(animDuration)) togetherWith fadeOut(tween(animDuration)) },
+                label = "SelectionTopAppBar"
+            ) { isSelectionMode ->
+                if (isSelectionMode) {
+                    val visibleAvailable = remember(filteredCreations) {
+                        RecentSelectionPolicy.selectAllAvailable(filteredCreations)
                     }
-                },
-                actions = {
-                    if (allCreations.isNotEmpty()) {
-                        IconButton(
-                            onClick = { showClearDialog = true },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteSweep,
-                                contentDescription = "Clear all creations",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    val shareableItems = remember(filteredCreations, selectedIds) {
+                        RecentSelectionPolicy.resolveShareableItems(filteredCreations, selectedIds)
+                    }
+                    val shareableCount = shareableItems.size
+                    val allSelected = visibleAvailable.isNotEmpty() && selectedIds.containsAll(visibleAvailable)
+
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = "${selectedIds.size} selected",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.semantics {
+                                    liveRegion = LiveRegionMode.Polite
+                                }
                             )
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
-            )
+                        },
+                        navigationIcon = {
+                            IconButton(
+                                onClick = {
+                                    selectionMode = false
+                                    selectedIds = emptySet()
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Close selection",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        },
+                        actions = {
+                            IconButton(
+                                onClick = {
+                                    if (allSelected) {
+                                        selectedIds = emptySet()
+                                    } else {
+                                        selectedIds = visibleAvailable
+                                    }
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (allSelected) Icons.Default.Deselect else Icons.Default.SelectAll,
+                                    contentDescription = if (allSelected) "Clear selection" else "Select all",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (isPreparingShare) return@IconButton
+                                    val snapshotList = filteredCreations
+                                    val snapshotSelectedIds = selectedIds
+                                    isPreparingShare = true
+                                    coroutineScope.launch {
+                                        try {
+                                            val (reconciledList, detectedNewlyUnavailable) = withContext(Dispatchers.IO) {
+                                                var foundUnavailable = false
+                                                val checked = snapshotList.map { item ->
+                                                    if (item.id in snapshotSelectedIds &&
+                                                        item.availability == RecentCreationAvailability.AVAILABLE
+                                                    ) {
+                                                        if (isContentUriAccessible(context.contentResolver, item.outputUri)) {
+                                                            item
+                                                        } else {
+                                                            foundUnavailable = true
+                                                            item.copy(availability = RecentCreationAvailability.MISSING)
+                                                        }
+                                                    } else {
+                                                        item
+                                                    }
+                                                }
+                                                checked to foundUnavailable
+                                            }
+                                            if (detectedNewlyUnavailable) {
+                                                viewModel.reconcileAvailability()
+                                            }
+                                            val resolved = RecentSelectionPolicy.resolveShareableItems(
+                                                reconciledList,
+                                                snapshotSelectedIds
+                                            )
+                                            val availableSelectedCount = reconciledList.count {
+                                                it.id in snapshotSelectedIds &&
+                                                    it.availability == RecentCreationAvailability.AVAILABLE &&
+                                                    it.outputUri.trim().startsWith("content://", ignoreCase = true)
+                                            }
+                                            if (resolved.isEmpty()) {
+                                                selectedIds = emptySet()
+                                                Toast.makeText(
+                                                    context,
+                                                    "No selected files are available to share.",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            } else {
+                                                if (availableSelectedCount < snapshotSelectedIds.size) {
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Some selected files are no longer available.",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                    selectedIds = resolved.map { it.id }.toSet()
+                                                }
+                                                val intent = RecentMultiShareIntents.createShareIntent(resolved)
+                                                if (intent != null) {
+                                                    try {
+                                                        context.startActivity(intent)
+                                                    } catch (_: ActivityNotFoundException) {
+                                                        Toast.makeText(
+                                                            context,
+                                                            "No sharing app found",
+                                                            Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    } catch (_: SecurityException) {
+                                                        viewModel.reconcileAvailability()
+                                                        Toast.makeText(
+                                                            context,
+                                                            "No selected files are available to share.",
+                                                            Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    }
+                                                }
+                                            }
+                                        } finally {
+                                            isPreparingShare = false
+                                        }
+                                    }
+                                },
+                                enabled = selectedIds.isNotEmpty() && !isPreparingShare,
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = if (shareableCount == 1) "Share selected item" else "Share $shareableCount selected items",
+                                    tint = if (selectedIds.isNotEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+                    )
+                } else {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = "Recent creations",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        },
+                        navigationIcon = {
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        },
+                        actions = {
+                            if (allCreations.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { showClearDialog = true },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteSweep,
+                                        contentDescription = "Clear all creations",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.background
+                        )
+                    )
+                }
+            }
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
@@ -204,9 +421,26 @@ fun RecentCreationsScreen(
                     ) { creation ->
                         RecentCreationCard(
                             creation = creation,
+                            selectionMode = selectionMode,
+                            isSelected = selectedIds.contains(creation.id),
+                            onToggleSelection = {
+                                if (creation.availability == RecentCreationAvailability.AVAILABLE) {
+                                    selectedIds = RecentSelectionPolicy.toggleSelection(selectedIds, creation.id)
+                                    if (selectedIds.isEmpty()) {
+                                        selectionMode = false
+                                    }
+                                }
+                            },
+                            onEnterSelectionMode = {
+                                if (creation.availability == RecentCreationAvailability.AVAILABLE) {
+                                    selectionMode = true
+                                    selectedIds = setOf(creation.id)
+                                }
+                            },
                             onOpen = { openCreation(context, creation) },
                             onShare = { shareCreation(context, creation) },
-                            onRemove = { viewModel.removeFromHistory(creation.id) }
+                            onRemove = { viewModel.removeFromHistory(creation.id) },
+                            reducedMotion = reducedMotion
                         )
                     }
                     item {
@@ -257,24 +491,74 @@ fun RecentCreationsScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RecentCreationCard(
     creation: RecentCreation,
+    selectionMode: Boolean,
+    isSelected: Boolean,
+    onToggleSelection: () -> Unit,
+    onEnterSelectionMode: () -> Unit,
     onOpen: () -> Unit,
     onShare: () -> Unit,
     onRemove: () -> Unit,
+    reducedMotion: Boolean,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val isMissing = creation.availability == RecentCreationAvailability.MISSING
     val isPhoto = creation.mediaType == RecentCreationMediaType.PHOTO
+    val effectiveSelected = isSelected && !isMissing
+
+    val animDuration = FlowDeckMotion.resolveDuration(FlowDeckMotion.QUICK_MS, reducedMotion)
+    val containerColor by animateColorAsState(
+        targetValue = if (effectiveSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        animationSpec = tween(animDuration),
+        label = "CardContainerColor"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (effectiveSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = tween(animDuration),
+        label = "CardBorderColor"
+    )
+    val borderWidth = if (effectiveSelected) 2.dp else 0.dp
 
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = {
+                    if (selectionMode) {
+                        if (!isMissing) onToggleSelection()
+                    } else if (!isMissing) {
+                        onOpen()
+                    }
+                },
+                onLongClick = {
+                    if (!selectionMode && !isMissing) onEnterSelectionMode()
+                }
+            )
+            .semantics(mergeDescendants = true) {
+                if (selectionMode) {
+                    selected = effectiveSelected
+                }
+                contentDescription = if (isMissing) {
+                    if (isPhoto) "Prepared photo. Unavailable. Cannot be selected."
+                    else "Prepared video. Unavailable. Cannot be selected."
+                } else if (selectionMode) {
+                    if (effectiveSelected) {
+                        if (isPhoto) "Prepared photo. Selected." else "Prepared video. Selected."
+                    } else {
+                        if (isPhoto) "Prepared photo. Available." else "Prepared video. Available."
+                    }
+                } else {
+                    if (isPhoto) "Prepared photo. Available. Double tap to open. Long press to select."
+                    else "Prepared video. Available. Double tap to open. Long press to select."
+                }
+            },
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = BorderStroke(borderWidth, borderColor)
     ) {
         Column(
             modifier = Modifier
@@ -289,20 +573,41 @@ private fun RecentCreationCard(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isPhoto) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.secondaryContainer
-                        ),
-                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = if (isPhoto) Icons.Default.Image else Icons.Default.Videocam,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                        tint = if (isPhoto) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.secondary
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .background(
+                                if (isPhoto) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.secondaryContainer
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isPhoto) Icons.Default.Image else Icons.Default.Videocam,
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
+                            tint = if (isPhoto) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.secondary
+                        )
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = effectiveSelected,
+                        enter = fadeIn(tween(animDuration)) + scaleIn(tween(animDuration)),
+                        exit = fadeOut(tween(animDuration)) + scaleOut(tween(animDuration)),
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .background(MaterialTheme.colorScheme.onPrimary, CircleShape)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.width(12.dp))
@@ -324,15 +629,21 @@ private fun RecentCreationCard(
                     )
                 }
 
-                IconButton(
-                    onClick = onRemove,
-                    modifier = Modifier.size(48.dp)
+                AnimatedVisibility(
+                    visible = !selectionMode,
+                    enter = fadeIn(tween(animDuration)),
+                    exit = fadeOut(tween(animDuration))
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "Remove from history",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    IconButton(
+                        onClick = onRemove,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "Remove from history",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 
@@ -410,36 +721,42 @@ private fun RecentCreationCard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            AnimatedVisibility(
+                visible = !selectionMode,
+                enter = fadeIn(tween(animDuration)),
+                exit = fadeOut(tween(animDuration))
             ) {
-                FilledTonalButton(
-                    onClick = onOpen,
-                    enabled = !isMissing,
-                    modifier = Modifier.weight(1f)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Open")
-                }
+                    FilledTonalButton(
+                        onClick = onOpen,
+                        enabled = !isMissing,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Open")
+                    }
 
-                Button(
-                    onClick = onShare,
-                    enabled = !isMissing,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Share")
+                    Button(
+                        onClick = onShare,
+                        enabled = !isMissing,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Share")
+                    }
                 }
             }
         }
@@ -466,5 +783,33 @@ private fun shareCreation(context: Context, creation: RecentCreation) {
         context.startActivity(chooser)
     } catch (_: Exception) {
         Toast.makeText(context, "No app available to share this file", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun isContentUriAccessible(resolver: ContentResolver, uriString: String): Boolean {
+    val trimmed = uriString.trim()
+    if (!trimmed.startsWith("content://", ignoreCase = true)) return false
+    val uri = try {
+        trimmed.toUri()
+    } catch (_: Exception) {
+        return false
+    }
+    return try {
+        val existsInQuery = resolver.query(
+            uri,
+            arrayOf(MediaStore.MediaColumns._ID),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            cursor.moveToFirst()
+        } ?: false
+        if (existsInQuery) {
+            true
+        } else {
+            resolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+        }
+    } catch (_: Exception) {
+        false
     }
 }
