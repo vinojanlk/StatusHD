@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -210,7 +211,12 @@ private fun <T> ModeRailOptionCard(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .semantics { selected = isSelected },
+            .semantics(mergeDescendants = true) {
+                selected = isSelected
+                if (option.contentDescription != null) {
+                    contentDescription = option.contentDescription
+                }
+            },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = containerColor,
