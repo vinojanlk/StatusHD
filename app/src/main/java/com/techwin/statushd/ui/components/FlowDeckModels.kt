@@ -64,7 +64,8 @@ data class FlowDeckModeOption<T>(
     val primaryBenefit: String,
     val detailText: String,
     val estimateText: String = "",
-    val isSelected: Boolean
+    val isSelected: Boolean,
+    val contentDescription: String? = null
 )
 
 @Immutable
@@ -202,8 +203,28 @@ object FlowDeckPolicy {
     }
 
     fun photoModeOptions(
-        selectedMode: PhotoQualityMode
+        selectedMode: PhotoQualityMode,
+        impactPreview: com.techwin.statushd.ModeImpactPreview? = null
     ): List<FlowDeckModeOption<PhotoQualityMode>> {
+        if (impactPreview != null) {
+            return impactPreview.options.map { option ->
+                val primaryBen = if (option.noUpscaleApplied) "Original dimensions preserved" else "${option.outputWidth} × ${option.outputHeight}"
+                val cd = if (option.noUpscaleApplied) {
+                    "${option.title}. Original dimensions preserved at ${option.outputWidth} by ${option.outputHeight} pixels. Quality ${option.jpegQuality}."
+                } else {
+                    "${option.title}. Output ${option.outputWidth} by ${option.outputHeight} pixels. Quality ${option.jpegQuality}."
+                }
+                FlowDeckModeOption(
+                    value = option.mode,
+                    title = option.title,
+                    badgeText = "Quality ${option.jpegQuality}",
+                    primaryBenefit = primaryBen,
+                    detailText = option.mode.desc,
+                    isSelected = selectedMode == option.mode,
+                    contentDescription = cd
+                )
+            }
+        }
         return listOf(
             FlowDeckModeOption(
                 value = PhotoQualityMode.STATUS_HD,

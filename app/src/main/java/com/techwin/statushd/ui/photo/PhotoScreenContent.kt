@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.semantics
@@ -103,6 +104,7 @@ fun PhotoScreenContent(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val proofState by viewModel.proofState.collectAsState()
+    val impactPreview by viewModel.impactPreview.collectAsState()
     val preflightPrompt by viewModel.preflightPrompt.collectAsState()
     val isCheckingStorage by viewModel.isCheckingStorage.collectAsState()
     val lowStorageWarning by viewModel.lowStorageWarning.collectAsState()
@@ -282,7 +284,7 @@ fun PhotoScreenContent(
 
                         ModeSelectionRail(
                             sectionTitle = "Choose your output",
-                            options = FlowDeckPolicy.photoModeOptions(state.mode),
+                            options = FlowDeckPolicy.photoModeOptions(state.mode, impactPreview),
                             iconForOption = { mode ->
                                 if (mode == PhotoQualityMode.STATUS_HD) Icons.Default.HighQuality else Icons.Default.Compress
                             },
@@ -292,6 +294,50 @@ fun PhotoScreenContent(
                             },
                             reducedMotion = reducedMotion
                         )
+
+                        if (impactPreview != null || state.inputWidth <= 0) {
+                            val duration = FlowDeckMotion.resolveDuration(240, reducedMotion)
+                            val slideOffset = with(LocalDensity.current) { if (reducedMotion) 0 else 8.dp.roundToPx() }
+                            AnimatedVisibility(
+                                visible = true, // We only enter this block when it is selected, so it plays once per selection
+                                enter = fadeIn(tween(duration)) + slideInVertically(tween(duration)) { slideOffset }
+                            ) {
+                                if (impactPreview != null) {
+                                    val selectedOption = impactPreview!!.options.find { it.mode == state.mode }
+                                    if (selectedOption != null) {
+                                        AnimatedContent(
+                                            targetState = selectedOption,
+                                            transitionSpec = {
+                                                val modeDuration = FlowDeckMotion.resolveDuration(200, reducedMotion)
+                                                fadeIn(tween(modeDuration)) togetherWith fadeOut(tween(modeDuration))
+                                            },
+                                            label = "ImpactSummaryTransition"
+                                        ) { option ->
+                                            val summaryText = if (option.noUpscaleApplied) {
+                                                "Original dimensions preserved"
+                                            } else {
+                                                "Original ${impactPreview!!.sourceWidth} × ${impactPreview!!.sourceHeight} → Prepared ${option.outputWidth} × ${option.outputHeight}"
+                                            }
+                                            Text(
+                                                text = summaryText,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        text = "Dimensions unavailable",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
 
                         OutlinedButton(
                             onClick = {

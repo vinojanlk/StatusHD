@@ -28,6 +28,9 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 sealed interface PhotoUiState {
@@ -102,6 +105,24 @@ class PhotoViewModel @JvmOverloads constructor(
 
     private val _proofState = MutableStateFlow(PhotoProofUiState())
     val proofState: StateFlow<PhotoProofUiState> = _proofState.asStateFlow()
+
+    val impactPreview: StateFlow<ModeImpactPreview?> = uiState
+        .map { state ->
+            if (state is PhotoUiState.Selected && state.inputWidth > 0 && state.inputHeight > 0) {
+                try {
+                    ModeImpactPreviewPolicy.calculate(state.inputWidth, state.inputHeight)
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                null
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = null
+        )
 
     private val preflightGate = StoragePreflightGate(
         scope = viewModelScope,
