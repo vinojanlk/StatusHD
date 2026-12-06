@@ -139,6 +139,9 @@ class PhotoViewModel @JvmOverloads constructor(
     private var lastSavedMode: PhotoQualityMode? = null
     private var activeSessionSourceUri: Uri? = null
 
+    val savedQualityMode: PhotoQualityMode
+        get() = lastSavedMode ?: lastSelectedState?.mode ?: PhotoQualityMode.STATUS_HD
+
     fun selectPhoto(uri: Uri) {
         if (currentJob?.isActive == true || preflightGate.isChecking.value) return
         preflightGate.clearAll()

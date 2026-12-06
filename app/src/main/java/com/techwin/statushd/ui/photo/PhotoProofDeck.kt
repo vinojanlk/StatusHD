@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
@@ -111,7 +112,8 @@ fun PhotoProofDeck(
     onShareOutput: () -> Unit,
     onPrepareAnother: () -> Unit,
     reducedMotion: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSharePrivacySafeCopy: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -276,6 +278,7 @@ fun PhotoProofDeck(
                                 outputAvailable = effectiveOutputAvailable,
                                 onOpenOutput = onOpenOutput,
                                 onShareOutput = onShareOutput,
+                                onSharePrivacySafeCopy = onSharePrivacySafeCopy,
                                 onPrepareAnother = onPrepareAnother
                             )
                         }
@@ -337,6 +340,7 @@ fun PhotoProofDeck(
                         outputAvailable = effectiveOutputAvailable,
                         onOpenOutput = onOpenOutput,
                         onShareOutput = onShareOutput,
+                        onSharePrivacySafeCopy = onSharePrivacySafeCopy,
                         onPrepareAnother = onPrepareAnother
                     )
 
@@ -869,6 +873,7 @@ private fun ProofActionsPanel(
     outputAvailable: Boolean,
     onOpenOutput: () -> Unit,
     onShareOutput: () -> Unit,
+    onSharePrivacySafeCopy: () -> Unit,
     onPrepareAnother: () -> Unit
 ) {
     Column(
@@ -909,6 +914,25 @@ private fun ProofActionsPanel(
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = stringResource(R.string.proof_action_share),
+                maxLines = 2
+            )
+        }
+
+        FilledTonalButton(
+            onClick = onSharePrivacySafeCopy,
+            enabled = outputAvailable,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Security,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.privacy_safe_share_button),
                 maxLines = 2
             )
         }

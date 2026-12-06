@@ -99,6 +99,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.ui.res.stringResource
+import com.techwin.statushd.R
+import com.techwin.statushd.feature.privacy.PrivacySafeMediaType
+import com.techwin.statushd.feature.privacy.PrivacySafeSharePolicy
+import com.techwin.statushd.feature.privacy.PrivacySafeShareViewModel
 import com.techwin.statushd.feature.recent.RecentCreation
 import com.techwin.statushd.feature.recent.RecentCreationAvailability
 import com.techwin.statushd.feature.recent.RecentCreationMediaType
@@ -107,6 +114,7 @@ import com.techwin.statushd.feature.recent.RecentCreationsIntents
 import com.techwin.statushd.feature.recent.RecentCreationsPolicy
 import com.techwin.statushd.feature.recent.RecentCreationsViewModel
 import com.techwin.statushd.ui.components.EmptyState
+import com.techwin.statushd.ui.components.PrivacySafeShareHost
 import com.techwin.statushd.ui.components.TonalBadge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -120,7 +128,8 @@ import java.util.Locale
 fun RecentCreationsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: RecentCreationsViewModel = viewModel()
+    viewModel: RecentCreationsViewModel = viewModel(),
+    privacySafeShareViewModel: PrivacySafeShareViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val allCreations by viewModel.creations.collectAsStateWithLifecycle()
@@ -439,6 +448,18 @@ fun RecentCreationsScreen(
                             },
                             onOpen = { openCreation(context, creation) },
                             onShare = { shareCreation(context, creation) },
+                            onSharePrivacySafeCopy = {
+                                val mediaType = if (creation.mediaType == RecentCreationMediaType.PHOTO) {
+                                    PrivacySafeMediaType.PHOTO
+                                } else {
+                                    PrivacySafeMediaType.VIDEO
+                                }
+                                PrivacySafeSharePolicy.createRequest(
+                                    outputIdentifier = creation.outputUri,
+                                    mediaType = mediaType,
+                                    outputMode = creation.outputMode
+                                )?.let { privacySafeShareViewModel.openPrompt(it) }
+                            },
                             onRemove = { viewModel.removeFromHistory(creation.id) },
                             reducedMotion = reducedMotion
                         )
@@ -488,6 +509,8 @@ fun RecentCreationsScreen(
                 textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+
+        PrivacySafeShareHost(viewModel = privacySafeShareViewModel)
     }
 }
 
@@ -501,6 +524,7 @@ private fun RecentCreationCard(
     onEnterSelectionMode: () -> Unit,
     onOpen: () -> Unit,
     onShare: () -> Unit,
+    onSharePrivacySafeCopy: () -> Unit,
     onRemove: () -> Unit,
     reducedMotion: Boolean,
     modifier: Modifier = Modifier
@@ -726,36 +750,61 @@ private fun RecentCreationCard(
                 enter = fadeIn(tween(animDuration)),
                 exit = fadeOut(tween(animDuration))
             ) {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilledTonalButton(
-                        onClick = onOpen,
-                        enabled = !isMissing,
-                        modifier = Modifier.weight(1f)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Open")
+                        FilledTonalButton(
+                            onClick = onOpen,
+                            enabled = !isMissing,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Open")
+                        }
+
+                        Button(
+                            onClick = onShare,
+                            enabled = !isMissing,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Share")
+                        }
                     }
 
-                    Button(
-                        onClick = onShare,
+                    OutlinedButton(
+                        onClick = onSharePrivacySafeCopy,
                         enabled = !isMissing,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Share,
+                            imageVector = Icons.Default.Security,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Share")
+                        Text(text = stringResource(R.string.privacy_safe_share_button))
                     }
                 }
             }
