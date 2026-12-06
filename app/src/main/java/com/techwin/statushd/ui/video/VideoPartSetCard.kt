@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Card
@@ -36,6 +37,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,7 +75,8 @@ fun VideoPartSetCard(
     onShareAll: () -> Unit,
     onPrepareAnother: () -> Unit,
     contentPadding: PaddingValues,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSharePrivacySafeCopy: (VideoPartItem) -> Unit = {}
 ) {
     val context = LocalContext.current
     val reducedMotion = rememberFlowDeckReducedMotion()
@@ -119,7 +122,8 @@ fun VideoPartSetCard(
                         reducedMotion = reducedMotion,
                         isShareActionPending = isShareActionPending,
                         onOpenPart = onOpenPart,
-                        onSharePart = onSharePart
+                        onSharePart = onSharePart,
+                        onSharePrivacySafeCopy = onSharePrivacySafeCopy
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                 }
@@ -162,7 +166,8 @@ fun VideoPartSetCard(
                     reducedMotion = reducedMotion,
                     isShareActionPending = isShareActionPending,
                     onOpenPart = onOpenPart,
-                    onSharePart = onSharePart
+                    onSharePart = onSharePart,
+                    onSharePrivacySafeCopy = onSharePrivacySafeCopy
                 )
 
                 VideoPartSetActions(
@@ -313,7 +318,8 @@ private fun OrderedPartsList(
     reducedMotion: Boolean,
     isShareActionPending: Boolean,
     onOpenPart: (VideoPartItem) -> Unit,
-    onSharePart: (VideoPartItem) -> Unit
+    onSharePart: (VideoPartItem) -> Unit,
+    onSharePrivacySafeCopy: (VideoPartItem) -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -334,6 +340,7 @@ private fun OrderedPartsList(
                     isShareActionPending = isShareActionPending,
                     onOpen = { onOpenPart(part) },
                     onShare = { onSharePart(part) },
+                    onSharePrivacySafeCopy = { onSharePrivacySafeCopy(part) },
                     modifier = Modifier.graphicsLayer { alpha = rowAlpha }
                 )
             }
@@ -348,6 +355,7 @@ private fun VideoPartRow(
     isShareActionPending: Boolean,
     onOpen: () -> Unit,
     onShare: () -> Unit,
+    onSharePrivacySafeCopy: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -456,6 +464,7 @@ private fun VideoPartRow(
                     FilledTonalButton(
                         onClick = onOpen,
                         enabled = !isShareActionPending,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .semantics { contentDescription = openCd },
@@ -474,6 +483,7 @@ private fun VideoPartRow(
                     OutlinedButton(
                         onClick = onShare,
                         enabled = !isShareActionPending,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .semantics { contentDescription = shareCd },
@@ -486,6 +496,22 @@ private fun VideoPartRow(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(text = stringResource(R.string.video_part_share_label))
+                    }
+
+                    val privacySafeCd = stringResource(R.string.privacy_safe_share_part_cd, part.ordinal)
+                    OutlinedIconButton(
+                        onClick = onSharePrivacySafeCopy,
+                        enabled = !isShareActionPending,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .semantics { contentDescription = privacySafeCd },
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Security,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }

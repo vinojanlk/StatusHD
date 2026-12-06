@@ -68,4 +68,13 @@
     <string name="video_part_loading_metadata">Loading prepared part details…</string>
     <string name="video_no_viewer_app">No app available to open this video</string>
     <string name="video_no_share_app">No sharing app found</string>
+    <string name="privacy_safe_share_button">Share privacy-safe copy</string>
+    <string name="privacy_safe_share_title">Share privacy-safe copy</string>
+    <string name="privacy_safe_share_desc">Removes optional photo or video metadata before sharing. Technical media information required for viewing or playback may remain.</string>
+    <string name="privacy_safe_share_prepare_action">Prepare and share</string>
+    <string name="privacy_safe_share_cancel_action">Cancel</string>
+    <string name="privacy_safe_share_retry_action">Try again</string>
+    <string name="privacy_safe_share_preparing">Preparing privacy-safe copy…</string>
+    <string name="privacy_safe_share_part_cd">Share privacy-safe copy for Part %1$d</string>
+    <string name="privacy_safe_share_no_app">No sharing app found</string>
 </resources>

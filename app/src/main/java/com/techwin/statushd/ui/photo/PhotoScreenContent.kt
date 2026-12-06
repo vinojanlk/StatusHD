@@ -68,10 +68,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.techwin.statushd.PhotoQualityMode
 import com.techwin.statushd.PhotoUiState
 import com.techwin.statushd.PhotoViewModel
 import com.techwin.statushd.R
+import com.techwin.statushd.feature.privacy.PrivacySafeMediaType
+import com.techwin.statushd.feature.privacy.PrivacySafeSharePolicy
+import com.techwin.statushd.feature.privacy.PrivacySafeShareViewModel
 import com.techwin.statushd.feature.recent.RecentCreation
 import com.techwin.statushd.feature.recent.RecentCreationAvailability
 import com.techwin.statushd.feature.recent.RecentCreationMediaType
@@ -85,6 +89,7 @@ import com.techwin.statushd.ui.components.FlowDeckPolicy
 import com.techwin.statushd.ui.components.MediaInfoCard
 import com.techwin.statushd.ui.components.ModeSelectionRail
 import com.techwin.statushd.ui.components.PhotoCompressionArtwork
+import com.techwin.statushd.ui.components.PrivacySafeShareHost
 import com.techwin.statushd.ui.components.PrivacyStrip
 import com.techwin.statushd.ui.components.ReadyMediaDock
 import com.techwin.statushd.ui.components.RecentCreationRibbonItem
@@ -100,7 +105,8 @@ fun PhotoScreenContent(
     paddingValues: PaddingValues,
     onNavigateToBatch: (List<Uri>) -> Unit,
     recentRibbonItems: List<RecentCreationRibbonItem> = emptyList(),
-    onOpenRecentCreations: () -> Unit = {}
+    onOpenRecentCreations: () -> Unit = {},
+    privacySafeShareViewModel: PrivacySafeShareViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val proofState by viewModel.proofState.collectAsState()
@@ -487,6 +493,30 @@ fun PhotoScreenContent(
                             }
                         )
 
+                        FilledTonalButton(
+                            onClick = {
+                                PrivacySafeSharePolicy.createRequest(
+                                    outputIdentifier = state.outputUri.toString(),
+                                    mediaType = PrivacySafeMediaType.PHOTO,
+                                    outputMode = viewModel.savedQualityMode.name
+                                )?.let { privacySafeShareViewModel.openPrompt(it) }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Security,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.privacy_safe_share_button),
+                                maxLines = 2
+                            )
+                        }
+
                         OutlinedButton(
                             onClick = { viewModel.reset() },
                             modifier = Modifier
@@ -559,6 +589,13 @@ fun PhotoScreenContent(
                             Toast.makeText(context, "No sharing app found", Toast.LENGTH_SHORT).show()
                         }
                     },
+                    onSharePrivacySafeCopy = {
+                        PrivacySafeSharePolicy.createRequest(
+                            outputIdentifier = savedState.outputUri.toString(),
+                            mediaType = PrivacySafeMediaType.PHOTO,
+                            outputMode = viewModel.savedQualityMode.name
+                        )?.let { privacySafeShareViewModel.openPrompt(it) }
+                    },
                     onPrepareAnother = { viewModel.reset() },
                     reducedMotion = reducedMotion
                 )
@@ -572,5 +609,7 @@ fun PhotoScreenContent(
         onDismissForManageStorage = { viewModel.dismissStoragePrompt() },
         onCancel = { viewModel.dismissStoragePrompt() }
     )
+
+    PrivacySafeShareHost(viewModel = privacySafeShareViewModel)
     }
 }

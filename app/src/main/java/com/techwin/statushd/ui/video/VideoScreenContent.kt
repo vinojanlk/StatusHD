@@ -51,11 +51,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.techwin.statushd.QualityMode
 import com.techwin.statushd.R
 import com.techwin.statushd.VideoPartSetUiState
 import com.techwin.statushd.VideoSharingHelper
 import com.techwin.statushd.VideoViewModel
+import com.techwin.statushd.feature.privacy.PrivacySafeMediaType
+import com.techwin.statushd.feature.privacy.PrivacySafeSharePolicy
+import com.techwin.statushd.feature.privacy.PrivacySafeShareViewModel
 import com.techwin.statushd.ui.components.EmptyState
 import com.techwin.statushd.ui.components.FlowDeckDestination
 import com.techwin.statushd.ui.components.FlowDeckHeader
@@ -65,6 +69,7 @@ import com.techwin.statushd.ui.components.MediaInfoCard
 import com.techwin.statushd.ui.components.ModeSelectionRail
 import com.techwin.statushd.ui.components.PixelLaundryArtwork
 import com.techwin.statushd.ui.components.PixelLaundryPolicy
+import com.techwin.statushd.ui.components.PrivacySafeShareHost
 import com.techwin.statushd.ui.components.PrivacyStrip
 import com.techwin.statushd.ui.components.ReadyMediaDock
 import com.techwin.statushd.ui.components.RecentCreationRibbonItem
@@ -78,7 +83,8 @@ fun VideoScreenContent(
     viewModel: VideoViewModel,
     paddingValues: PaddingValues,
     recentRibbonItems: List<RecentCreationRibbonItem> = emptyList(),
-    onOpenRecentCreations: () -> Unit = {}
+    onOpenRecentCreations: () -> Unit = {},
+    privacySafeShareViewModel: PrivacySafeShareViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val videoPartSetState by viewModel.videoPartSetState.collectAsState()
@@ -352,6 +358,13 @@ fun VideoScreenContent(
                                         }
                                     )
                                 },
+                                onSharePrivacySafeCopy = { part ->
+                                    PrivacySafeSharePolicy.createRequest(
+                                        outputIdentifier = part.outputIdentifier,
+                                        mediaType = PrivacySafeMediaType.VIDEO,
+                                        sourceIdentifier = uiState.selectedVideoUri?.toString()
+                                    )?.let { privacySafeShareViewModel.openPrompt(it) }
+                                },
                                 onPrepareAnother = { viewModel.prepareAnotherVideo() },
                                 contentPadding = standardPadding
                             )
@@ -489,4 +502,6 @@ fun VideoScreenContent(
         onDismissForManageStorage = { viewModel.dismissStoragePrompt() },
         onCancel = { viewModel.dismissStoragePrompt() }
     )
+
+    PrivacySafeShareHost(viewModel = privacySafeShareViewModel)
 }
