@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -129,7 +130,8 @@ fun RecentCreationsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: RecentCreationsViewModel = viewModel(),
-    privacySafeShareViewModel: PrivacySafeShareViewModel = viewModel()
+    privacySafeShareViewModel: PrivacySafeShareViewModel = viewModel(),
+    sequenceDeckViewModel: com.techwin.statushd.feature.sequence.SequenceDeckViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val allCreations by viewModel.creations.collectAsStateWithLifecycle()
@@ -140,9 +142,24 @@ fun RecentCreationsScreen(
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedIds by rememberSaveable { mutableStateOf(emptySet<String>()) }
     var isPreparingShare by remember { mutableStateOf(false) }
+    var showSequenceDeck by rememberSaveable { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     val reducedMotion = rememberFlowDeckReducedMotion()
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    if (showSequenceDeck) {
+        // Controlled side effect: reconcile the Deck against Recent Creations only when
+        // their availability fingerprint genuinely changes, never during composition.
+        LaunchedEffect(filteredCreations.map { it.id to it.availability }) {
+            sequenceDeckViewModel.reconcileAvailability(filteredCreations)
+        }
+        com.techwin.statushd.ui.sequence.SequenceDeckScreen(
+            viewModel = sequenceDeckViewModel,
+            latestCreations = filteredCreations,
+            onBack = { showSequenceDeck = false }
+        )
+        return
+    }
 
     BackHandler(enabled = selectionMode) {
         selectionMode = false
@@ -225,6 +242,23 @@ fun RecentCreationsScreen(
                                     imageVector = if (allSelected) Icons.Default.Deselect else Icons.Default.SelectAll,
                                     contentDescription = if (allSelected) "Clear selection" else "Select all",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (isPreparingShare) return@IconButton
+                                    val selectedItems = filteredCreations.filter { it.id in selectedIds }
+                                    sequenceDeckViewModel.clear()
+                                    sequenceDeckViewModel.initialize(selectedItems)
+                                    showSequenceDeck = true
+                                },
+                                enabled = selectedIds.isNotEmpty() && selectedIds.size <= 20 && !isPreparingShare,
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Menu,
+                                    contentDescription = "Sequence Deck",
+                                    tint = if (selectedIds.isNotEmpty() && selectedIds.size <= 20) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
                                 )
                             }
                             IconButton(
