@@ -77,4 +77,57 @@
     <string name="privacy_safe_share_preparing">Preparing privacy-safe copy…</string>
     <string name="privacy_safe_share_part_cd">Share privacy-safe copy for Part %1$d</string>
     <string name="privacy_safe_share_no_app">No sharing app found</string>
+    <string name="sequence_deck_title">Sequence Deck</string>
+    <string name="sequence_deck_item_count">Item %1$d of %2$d</string>
+    <string name="sequence_action_move_earlier">Move earlier</string>
+    <string name="sequence_action_move_later">Move later</string>
+    <string name="sequence_action_move_to_beginning">Move to beginning</string>
+    <string name="sequence_action_move_to_end">Move to end</string>
+    <string name="sequence_action_remove">Remove from Deck</string>
+    <string name="sequence_photo_duration_3s">3 seconds</string>
+    <string name="sequence_photo_duration_5s">5 seconds</string>
+    <string name="sequence_photo_duration_7s">7 seconds</string>
+    <string name="sequence_total_duration">Total duration: %1$s</string>
+    <string name="sequence_unavailable">Unavailable</string>
+    <string name="sequence_back">Back</string>
+    <string name="sequence_photo_preview_label">Photo preview</string>
+    <string name="sequence_photo_label">Photo</string>
+    <string name="sequence_preview_sequence">Preview sequence</string>
+    <string name="sequence_guided_share">Guided share</string>
+    <string name="sequence_preview">Preview</string>
+    <string name="sequence_previous">Previous</string>
+    <string name="sequence_next">Next</string>
+    <string name="sequence_exit_preview">Exit preview</string>
+    <string name="sequence_exit_guided_share">Exit guided share</string>
+    <string name="sequence_end_of_sequence">End of sequence</string>
+    <string name="sequence_preview_unavailable">This sequence item is no longer available.</string>
+    <string name="sequence_open_video">Open prepared video</string>
+    <string name="sequence_video_with_duration">Video · %1$s</string>
+    <string name="sequence_unknown_duration">Unknown</string>
+    <string name="sequence_guided_share_title">Guided share</string>
+    <string name="sequence_complete_title">Sequence complete</string>
+    <string name="sequence_return_to_deck">Return to Sequence Deck</string>
+    <string name="sequence_item_unavailable">Item %1$d is no longer available.</string>
+    <string name="sequence_next_available">Next available item</string>
+    <string name="sequence_chooser_confirm">Did you finish sharing item %1$d?</string>
+    <string name="sequence_done_continue">Done, continue</string>
+    <string name="sequence_share_again">Share again</string>
+    <string name="sequence_skip">Skip</string>
+    <string name="sequence_skip_item">Skip item</string>
+    <string name="sequence_share">Share</string>
+    <string name="sequence_no_available">No available items to preview or share.</string>
+    <string name="sequence_open_no_app">No app available to open this file</string>
+    <string name="sequence_share_no_app">No app available to share this file</string>
+    <plurals name="sequence_summary_shared">
+        <item quantity="one">Shared: %1$d item</item>
+        <item quantity="other">Shared: %1$d items</item>
+    </plurals>
+    <plurals name="sequence_summary_skipped">
+        <item quantity="one">Skipped: %1$d item</item>
+        <item quantity="other">Skipped: %1$d items</item>
+    </plurals>
+    <plurals name="sequence_summary_unavailable">
+        <item quantity="one">Unavailable: %1$d item</item>
+        <item quantity="other">Unavailable: %1$d items</item>
+    </plurals>
 </resources>
