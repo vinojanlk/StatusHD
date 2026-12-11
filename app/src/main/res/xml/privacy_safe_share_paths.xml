@@ -3,4 +3,7 @@
     <cache-path
         name="privacy_safe_share"
         path="privacy_safe_share/" />
+    <cache-path
+        name="sequence_text_cards"
+        path="sequence_text_cards/" />
 </paths>

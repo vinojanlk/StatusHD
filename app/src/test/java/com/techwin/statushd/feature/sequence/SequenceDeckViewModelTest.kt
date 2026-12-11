@@ -49,7 +49,7 @@ class SequenceDeckViewModelTest {
         availability = availability
     )
 
-    private fun ids() = viewModel.uiState.value.items.map { it.creationId }
+    private fun ids() = viewModel.uiState.value.items.map { it.id }
 
     // 1. initial Board state
     @Test
@@ -95,13 +95,13 @@ class SequenceDeckViewModelTest {
     @Test
     fun `deck item has no uri path or authority field`() {
         viewModel.initialize(listOf(creation("A")))
-        val fieldNames = SequenceDeckItem::class.java.declaredFields
+        val fieldNames = com.techwin.statushd.feature.sequence.SequenceMediaItem::class.java.declaredFields
             .filterNot { it.isSynthetic || java.lang.reflect.Modifier.isStatic(it.modifiers) }
             .map { it.name }
         assertTrue(
             "Deck item must expose stable id, media type, duration, availability and ordinal",
             fieldNames.containsAll(
-                listOf("creationId", "mediaType", "durationMs", "availability", "ordinal")
+                listOf("id", "mediaType", "durationMs", "availability", "ordinal")
             )
         )
         fieldNames.forEach { name ->
@@ -264,7 +264,7 @@ class SequenceDeckViewModelTest {
         viewModel.startPreview()
         assertEquals(SequenceDeckMode.PREVIEW, viewModel.uiState.value.mode)
         assertEquals(1, viewModel.uiState.value.previewIndex)
-        assertEquals("B", viewModel.uiState.value.currentPreviewItem?.creationId)
+        assertEquals("B", viewModel.uiState.value.currentPreviewItem?.id)
     }
 
     // 22. Preview next available
@@ -279,7 +279,7 @@ class SequenceDeckViewModelTest {
         )
         viewModel.startPreview()
         viewModel.previewNext()
-        assertEquals("C", viewModel.uiState.value.currentPreviewItem?.creationId)
+        assertEquals("C", viewModel.uiState.value.currentPreviewItem?.id)
     }
 
     // 23. Preview previous available
@@ -295,7 +295,7 @@ class SequenceDeckViewModelTest {
         viewModel.startPreview()
         viewModel.previewNext()
         viewModel.previewPrevious()
-        assertEquals("A", viewModel.uiState.value.currentPreviewItem?.creationId)
+        assertEquals("A", viewModel.uiState.value.currentPreviewItem?.id)
     }
 
     // 24. Preview cannot exceed lastIndex
@@ -349,7 +349,7 @@ class SequenceDeckViewModelTest {
             )
         )
         viewModel.startPreview()
-        assertEquals("B", viewModel.uiState.value.currentPreviewItem?.creationId)
+        assertEquals("B", viewModel.uiState.value.currentPreviewItem?.id)
     }
 
     // Boundary: unavailable middle item stays on board with original ordinal
@@ -362,7 +362,7 @@ class SequenceDeckViewModelTest {
                 creation("C")
             )
         )
-        val middle = viewModel.uiState.value.items.first { it.creationId == "B" }
+        val middle = viewModel.uiState.value.items.first { it.id == "B" }
         assertEquals(SequenceAvailability.UNAVAILABLE, middle.availability)
         assertEquals(1, middle.ordinal)
         assertEquals(3, viewModel.uiState.value.items.size)
@@ -390,7 +390,7 @@ class SequenceDeckViewModelTest {
         )
         viewModel.startPreview()
         viewModel.previewNext()
-        assertEquals("B", viewModel.uiState.value.currentPreviewItem?.creationId)
+        assertEquals("B", viewModel.uiState.value.currentPreviewItem?.id)
 
         viewModel.reconcileAvailability(
             listOf(
@@ -404,7 +404,7 @@ class SequenceDeckViewModelTest {
             viewModel.uiState.value.currentPreviewItem?.availability
         )
         viewModel.previewNext()
-        assertEquals("C", viewModel.uiState.value.currentPreviewItem?.creationId)
+        assertEquals("C", viewModel.uiState.value.currentPreviewItem?.id)
     }
 
     // 28. Back exits Preview
@@ -431,7 +431,7 @@ class SequenceDeckViewModelTest {
         viewModel.startGuidedShare()
         assertEquals(SequenceDeckMode.GUIDED_SHARE, viewModel.uiState.value.mode)
         assertEquals(1, viewModel.uiState.value.guidedShareIndex)
-        assertEquals("B", viewModel.uiState.value.currentGuidedShareItem?.creationId)
+        assertEquals("B", viewModel.uiState.value.currentGuidedShareItem?.id)
     }
 
     // 30. chooser launch does not complete
@@ -534,7 +534,7 @@ class SequenceDeckViewModelTest {
         assertEquals(listOf("A", "C", "B"), firstRead)
         assertEquals(5, viewModel.uiState.value.photoDurationSeconds)
         // Items are identified purely by stable creation ids.
-        assertTrue(viewModel.uiState.value.items.all { it.creationId.isNotBlank() })
+        assertTrue(viewModel.uiState.value.items.all { it.id.isNotBlank() })
     }
 
     // 38. process-death reset contract
@@ -547,5 +547,68 @@ class SequenceDeckViewModelTest {
         assertEquals(SequenceDeckMode.BOARD, recreated.uiState.value.mode)
         assertTrue(recreated.uiState.value.items.isEmpty())
         assertNull(recreated.uiState.value.currentPreviewItem)
+    }
+
+    // 39. Text Card addition and 10-card limit
+    @Test
+    fun `saveTextCard adds cards up to 10 limit`() {
+        repeat(10) { i ->
+            val added = viewModel.saveTextCard(null, "Card $i")
+            assertTrue("Card $i should be added", added)
+        }
+        assertEquals(10, viewModel.uiState.value.textCardCount)
+        assertEquals(10, viewModel.uiState.value.items.size)
+
+        // 11th text card is rejected by limit
+        val added11th = viewModel.saveTextCard(null, "Card 11")
+        assertFalse("11th card should be rejected", added11th)
+        assertEquals(10, viewModel.uiState.value.textCardCount)
+    }
+
+    // 40. Text Card 20-total item limit
+    @Test
+    fun `saveTextCard rejects when deck total is 20 items`() {
+        viewModel.initialize(List(20) { creation("M_$it") })
+        assertEquals(20, viewModel.uiState.value.items.size)
+
+        val added = viewModel.saveTextCard(null, "Over Capacity")
+        assertFalse("Should not add card when deck is full at 20 items", added)
+        assertEquals(20, viewModel.uiState.value.items.size)
+    }
+
+    // 41. Edit Text Card
+    @Test
+    fun `saveTextCard updates title for existing card`() {
+        viewModel.saveTextCard(null, "Original Title")
+        val card = viewModel.uiState.value.items.first() as SequenceTextCardItem
+        assertEquals("Original Title", card.title)
+
+        val edited = viewModel.saveTextCard(card.id, "Updated Title")
+        assertTrue(edited)
+        val updatedCard = viewModel.uiState.value.items.first() as SequenceTextCardItem
+        assertEquals(card.id, updatedCard.id)
+        assertEquals("Updated Title", updatedCard.title)
+    }
+
+    // 42. Mixed reordering with Text Cards
+    @Test
+    fun `mixed reordering correctly repositions text cards and media items`() {
+        viewModel.initialize(listOf(creation("Media1")))
+        viewModel.saveTextCard(null, "Text Card 1")
+        val cardId = viewModel.uiState.value.items[1].id
+
+        viewModel.moveEarlier(cardId)
+        assertEquals(listOf(cardId, "Media1"), ids())
+
+        viewModel.moveLater(cardId)
+        assertEquals(listOf("Media1", cardId), ids())
+    }
+
+    // 43. Duration aggregation with Text Cards (5000ms per text card)
+    @Test
+    fun `total duration adds 5000ms for each text card`() {
+        viewModel.initialize(listOf(creation("Photo1"))) // 3000ms default
+        viewModel.saveTextCard(null, "Card 1") // 5000ms
+        assertEquals(8000L, viewModel.uiState.value.totalDurationMs)
     }
 }
