@@ -1,18 +1,10 @@
 package com.techwin.statushd.feature.sequence
 
-/**
- * Media classification owned by the Sequence Deck.
- *
- * Deliberately independent of the Recent Creations enums so the deck never has to
- * hold a [com.techwin.statushd.feature.recent.RecentCreation] (which carries an
- * `outputUri` string).
- */
 enum class SequenceMediaType {
     PHOTO,
     VIDEO
 }
 
-/** Availability of a single deck entry, reconciled against Recent Creations. */
 enum class SequenceAvailability {
     AVAILABLE,
     UNAVAILABLE
@@ -27,26 +19,40 @@ enum class PhotoPreviewDuration(val seconds: Int) {
 enum class SequenceDeckMode {
     BOARD,
     PREVIEW,
-    GUIDED_SHARE
+    GUIDED_SHARE,
+    EDIT_TEXT_CARD
 }
 
-/**
- * Deck-owned, URI-free representation of a single sequence entry.
- *
- * Only the stable [creationId] is retained. The output URI is resolved transiently
- * against the latest Recent Creations list immediately before an open/share action,
- * and is never written back into deck state.
- *
- * [ordinal] is the stable, 0-based position assigned when the deck was created. It is
- * preserved across reordering so unavailable entries keep their original ordinal.
- */
-data class SequenceDeckItem(
-    val creationId: String,
+sealed interface SequenceDeckItem {
+    val id: String
+    val ordinal: Int
+    val previewDurationMs: Long?
+    val availability: SequenceAvailability
+}
+
+data class SequenceMediaItem(
+    override val id: String,
+    override val ordinal: Int,
     val mediaType: SequenceMediaType,
     val durationMs: Long?,
-    val availability: SequenceAvailability,
-    val ordinal: Int
-)
+    override val availability: SequenceAvailability
+) : SequenceDeckItem {
+    override val previewDurationMs: Long? = durationMs
+    val creationId: String get() = id
+}
+
+enum class TextCardStyle { SIGNAL }
+enum class TextCardAspectRatio { PORTRAIT }
+
+data class SequenceTextCardItem(
+    override val id: String,
+    override val ordinal: Int,
+    val title: String,
+    val style: TextCardStyle = TextCardStyle.SIGNAL,
+    val aspectRatio: TextCardAspectRatio = TextCardAspectRatio.PORTRAIT,
+    override val previewDurationMs: Long = 5_000L,
+    override val availability: SequenceAvailability = SequenceAvailability.AVAILABLE
+) : SequenceDeckItem
 
 data class SequenceDeckState(
     val mode: SequenceDeckMode = SequenceDeckMode.BOARD,
@@ -60,28 +66,30 @@ data class SequenceDeckState(
     val skippedIds: Set<String> = emptySet(),
     val unavailableIds: Set<String> = emptySet(),
     val chooserActive: Boolean = false,
+    val noAvailableNotice: Boolean = false,
 
-    // UI notice shown when Preview/Guided Share cannot start because every item is
-    // currently unavailable. Never a mutation input, only presentational state.
-    val noAvailableNotice: Boolean = false
+    // Text Card editor state
+    val editingTextCardId: String? = null
 ) {
     val isAllAuthoritative: Boolean
         get() = items.all {
-            it.mediaType == SequenceMediaType.PHOTO || it.durationMs != null
+            (it is SequenceMediaItem && (it.mediaType == SequenceMediaType.PHOTO || it.durationMs != null)) ||
+            it is SequenceTextCardItem
         }
 
-    /**
-     * Sum of photo preview durations and known video durations. Saturates at
-     * [Long.MAX_VALUE] instead of overflowing.
-     */
     val totalDurationMs: Long
         get() {
             var total = 0L
             for (item in items) {
-                val add = if (item.mediaType == SequenceMediaType.PHOTO) {
-                    photoDurationSeconds * 1000L
-                } else {
-                    item.durationMs ?: 0L
+                val add = when (item) {
+                    is SequenceMediaItem -> {
+                        if (item.mediaType == SequenceMediaType.PHOTO) {
+                            photoDurationSeconds * 1000L
+                        } else {
+                            item.durationMs ?: 0L
+                        }
+                    }
+                    is SequenceTextCardItem -> item.previewDurationMs
                 }
                 total = if (add > Long.MAX_VALUE - total) Long.MAX_VALUE else total + add
             }
@@ -99,8 +107,11 @@ data class SequenceDeckState(
 
     val isGuidedShareComplete: Boolean
         get() = mode == SequenceDeckMode.GUIDED_SHARE && items.isNotEmpty() && items.all {
-            it.creationId in completedIds ||
-                it.creationId in skippedIds ||
-                it.creationId in unavailableIds
+            it.id in completedIds ||
+                it.id in skippedIds ||
+                it.id in unavailableIds
         }
+
+    val textCardCount: Int
+        get() = items.count { it is SequenceTextCardItem }
 }

@@ -42,6 +42,7 @@ import com.techwin.statushd.feature.recent.RecentCreationsViewModel
 import com.techwin.statushd.feature.sequence.SequenceDeckMode
 import com.techwin.statushd.feature.sequence.SequenceDeckViewModel
 import com.techwin.statushd.feature.sequence.SequenceMediaType
+import com.techwin.statushd.feature.sequence.SequenceMediaItem
 import com.techwin.statushd.ui.recent.RecentCreationsScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -399,7 +400,7 @@ class SequenceDeckInstrumentedTest {
         var actual: List<String> = emptyList()
         try {
             waitUntil(15_000L) {
-                actual = deckViewModel.uiState.value.items.map { it.creationId }
+                actual = deckViewModel.uiState.value.items.map { it.id }
                 actual == expected
             }
         } catch (e: AssertionError) {
@@ -657,13 +658,13 @@ class SequenceDeckInstrumentedTest {
                 assertTrue("Guided share button missing", "Guided share" in texts)
                 assertNoRawUriOrPathInUi(activity)
             }
-            assertEquals(seeded.orderedIds, deckViewModel.uiState.value.items.map { it.creationId })
+            assertEquals(seeded.orderedIds, deckViewModel.uiState.value.items.map { it.id })
             with(deckViewModel.uiState.value.items) {
-                assertEquals(SequenceMediaType.PHOTO, get(0).mediaType)
-                assertEquals(SequenceMediaType.VIDEO, get(1).mediaType)
-                assertEquals(15_000L, get(1).durationMs)
-                assertEquals(SequenceMediaType.VIDEO, get(3).mediaType)
-                assertEquals(20_000L, get(3).durationMs)
+                assertEquals(SequenceMediaType.PHOTO, (get(0) as SequenceMediaItem).mediaType)
+                assertEquals(SequenceMediaType.VIDEO, (get(1) as SequenceMediaItem).mediaType)
+                assertEquals(15_000L, (get(1) as SequenceMediaItem).durationMs)
+                assertEquals(SequenceMediaType.VIDEO, (get(3) as SequenceMediaItem).mediaType)
+                assertEquals(20_000L, (get(3) as SequenceMediaItem).durationMs)
             }
             // Deck items never carry a URI even though the source did.
             deckViewModel.uiState.value.items.forEach { item ->
@@ -699,14 +700,14 @@ class SequenceDeckInstrumentedTest {
             // action has exactly one enabled control and no positional ambiguity.
 
             // Remove from Deck only: Recent Creations history must stay intact.
-            val beforeRemove = deckViewModel.uiState.value.items.map { it.creationId }
+            val beforeRemove = deckViewModel.uiState.value.items.map { it.id }
             scenario.onActivity { activity ->
                 assertTrue(clickFirstEnabledDesc(activity, "Remove from Deck"))
             }
             waitUntil(15_000L) { deckViewModel.uiState.value.items.size == 3 }
             assertEquals(
                 beforeRemove.drop(1).toSet(),
-                deckViewModel.uiState.value.items.map { it.creationId }.toSet()
+                deckViewModel.uiState.value.items.map { it.id }.toSet()
             )
             val history = repository.creations.first()
             assertEquals("Recent Creations history must be unchanged", 4, history.size)
@@ -773,7 +774,7 @@ class SequenceDeckInstrumentedTest {
             // The current item becomes unavailable while Preview is open.
             repository.removeFromHistory(seeded.video1Id)
             waitUntil(15_000L) {
-                deckViewModel.uiState.value.items.firstOrNull { it.creationId == seeded.video1Id }
+                deckViewModel.uiState.value.items.firstOrNull { it.id == seeded.video1Id }
                     ?.availability?.name == "UNAVAILABLE"
             }
             waitUntil(15_000L) {
@@ -937,7 +938,7 @@ class SequenceDeckInstrumentedTest {
             // Return to the board with the deck intact.
             tapText(scenario, "Return to Sequence Deck")
             waitUntil(15_000L) { deckViewModel.uiState.value.mode == SequenceDeckMode.BOARD }
-            assertEquals(seeded.orderedIds, deckViewModel.uiState.value.items.map { it.creationId })
+            assertEquals(seeded.orderedIds, deckViewModel.uiState.value.items.map { it.id })
         } finally {
             scenario.close()
         }
@@ -956,7 +957,7 @@ class SequenceDeckInstrumentedTest {
                 hostScreen(activity, recentViewModel, deckViewModel, intents, dark = false, fontScale = 1.0f)
             }
             selectAllAndOpenDeck(scenario, recentViewModel, deckViewModel)
-            val idsBefore = deckViewModel.uiState.value.items.map { it.creationId }
+            val idsBefore = deckViewModel.uiState.value.items.map { it.id }
 
             // Font scale 1.3 must still render the board with no URI leakage.
             scenario.onActivity { activity ->
@@ -996,7 +997,7 @@ class SequenceDeckInstrumentedTest {
                 scenario.onActivity { activity -> shown = "Sequence Deck" in findAllComposeTexts(activity) }
                 shown
             }
-            assertEquals(idsBefore, deckViewModel.uiState.value.items.map { it.creationId })
+            assertEquals(idsBefore, deckViewModel.uiState.value.items.map { it.id })
 
             scenario.onActivity { activity ->
                 activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -1010,7 +1011,7 @@ class SequenceDeckInstrumentedTest {
                 scenario.onActivity { activity -> shown = "Sequence Deck" in findAllComposeTexts(activity) }
                 shown
             }
-            assertEquals(idsBefore, deckViewModel.uiState.value.items.map { it.creationId })
+            assertEquals(idsBefore, deckViewModel.uiState.value.items.map { it.id })
             assertEquals(SequenceDeckMode.BOARD, deckViewModel.uiState.value.mode)
 
             // Reduced motion: disable animations and re-host, then preview still navigates.
@@ -1054,35 +1055,35 @@ class SequenceDeckInstrumentedTest {
             }
             assertEquals(
                 listOf(seeded.photo1Id, seeded.photo2Id),
-                deckViewModel.uiState.value.items.map { it.creationId }
+                deckViewModel.uiState.value.items.map { it.id }
             )
 
             touchDescEventually(scenario, "Move earlier")
             awaitOrder(scenario, deckViewModel, listOf(seeded.photo2Id, seeded.photo1Id))
             assertEquals(
                 listOf(seeded.photo2Id, seeded.photo1Id),
-                deckViewModel.uiState.value.items.map { it.creationId }
+                deckViewModel.uiState.value.items.map { it.id }
             )
 
             touchDescEventually(scenario, "Move later")
             awaitOrder(scenario, deckViewModel, listOf(seeded.photo1Id, seeded.photo2Id))
             assertEquals(
                 listOf(seeded.photo1Id, seeded.photo2Id),
-                deckViewModel.uiState.value.items.map { it.creationId }
+                deckViewModel.uiState.value.items.map { it.id }
             )
 
             touchDescEventually(scenario, "Move to beginning")
             awaitOrder(scenario, deckViewModel, listOf(seeded.photo2Id, seeded.photo1Id))
             assertEquals(
                 listOf(seeded.photo2Id, seeded.photo1Id),
-                deckViewModel.uiState.value.items.map { it.creationId }
+                deckViewModel.uiState.value.items.map { it.id }
             )
 
             touchDescEventually(scenario, "Move to end")
             awaitOrder(scenario, deckViewModel, listOf(seeded.photo1Id, seeded.photo2Id))
             assertEquals(
                 listOf(seeded.photo1Id, seeded.photo2Id),
-                deckViewModel.uiState.value.items.map { it.creationId }
+                deckViewModel.uiState.value.items.map { it.id }
             )
 
             assertTrue(intents.isEmpty())
@@ -1098,6 +1099,127 @@ class SequenceDeckInstrumentedTest {
                     }
             }
             throw AssertionError((e.message ?: "") + " || NODES=" + info)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test
+    fun test06_textCardAddEditRemovePreviewGuidedShareAndPrivacy(): Unit = runBlocking {
+        val seeded = seedFour()
+        val recentViewModel = RecentCreationsViewModel(context.applicationContext as Application, repository)
+        val deckViewModel = SequenceDeckViewModel()
+        val intents = mutableListOf<Intent>()
+        val scenario = ActivityScenario.launch(ComponentActivity::class.java)
+        try {
+            scenario.onActivity { activity -> hostScreen(activity, recentViewModel, deckViewModel, intents) }
+            selectAllAndOpenDeck(scenario, recentViewModel, deckViewModel, includeVideos = false)
+
+            // Add Text Card
+            tapText(scenario, "Add Text Card")
+            waitUntil(15_000L) { deckViewModel.uiState.value.mode == SequenceDeckMode.EDIT_TEXT_CARD }
+
+            waitUntil(15_000L) {
+                var ready = false
+                scenario.onActivity { activity ->
+                    val texts = findAllComposeTexts(activity)
+                    ready = "Signal style" in texts
+                }
+                ready
+            }
+
+            // Verify Editor screen UI elements and type title via ViewModel/State
+            scenario.onActivity { activity ->
+                val texts = findAllComposeTexts(activity)
+                assertTrue("Add Text Card title missing", "Add Text Card" in texts)
+                assertTrue("Signal style chip missing", "Signal style" in texts)
+                assertTrue("Portrait spec chip missing", "Portrait · 1080 × 1920" in texts)
+                assertTrue("5 seconds chip missing", "5 seconds" in texts)
+            }
+
+            // Save new Text Card via ViewModel state
+            deckViewModel.saveTextCard(null, "TEST SIGNAL TITLE")
+            waitUntil(15_000L) { deckViewModel.uiState.value.mode == SequenceDeckMode.BOARD }
+            assertEquals(3, deckViewModel.uiState.value.items.size)
+            assertEquals(1, deckViewModel.uiState.value.textCardCount)
+
+            // Verify Deck Row for Text Card
+            waitUntil(15_000L) {
+                var ready = false
+                scenario.onActivity { activity ->
+                    val texts = findAllComposeTexts(activity)
+                    ready = "TEST SIGNAL TITLE" in texts && "Signal · Portrait · 5 sec" in texts
+                }
+                ready
+            }
+            scenario.onActivity { activity ->
+                val texts = findAllComposeTexts(activity)
+                assertTrue("Card title missing from deck row", "TEST SIGNAL TITLE" in texts)
+                assertTrue("Card subtitle missing from deck row", "Signal · Portrait · 5 sec" in texts)
+                assertNoRawUriOrPathInUi(activity)
+            }
+
+            // Edit Text Card title
+            val cardId = deckViewModel.uiState.value.items.last().id
+            deckViewModel.startEditTextCard(cardId)
+            waitUntil(15_000L) { deckViewModel.uiState.value.mode == SequenceDeckMode.EDIT_TEXT_CARD }
+
+            deckViewModel.saveTextCard(cardId, "UPDATED SIGNAL TITLE")
+            waitUntil(15_000L) { deckViewModel.uiState.value.mode == SequenceDeckMode.BOARD }
+
+            waitUntil(15_000L) {
+                var updated = false
+                scenario.onActivity { activity ->
+                    updated = "UPDATED SIGNAL TITLE" in findAllComposeTexts(activity)
+                }
+                updated
+            }
+
+            // Sequence Preview for Text Card
+            deckViewModel.startPreview(cardId)
+            waitUntil(15_000L) { deckViewModel.uiState.value.mode == SequenceDeckMode.PREVIEW }
+            waitUntil(15_000L) {
+                var shown = false
+                scenario.onActivity { activity ->
+                    val texts = findAllComposeTexts(activity)
+                    shown = texts.any { it.contains("The 5-second duration is used") }
+                }
+                shown
+            }
+            deckViewModel.exitPreview()
+            waitUntil(15_000L) { deckViewModel.uiState.value.mode == SequenceDeckMode.BOARD }
+
+            // Guided Share for Text Card
+            deckViewModel.startGuidedShare()
+            waitUntil(15_000L) { deckViewModel.uiState.value.mode == SequenceDeckMode.GUIDED_SHARE }
+            // Move guided share index to text card
+            val cardIndex = deckViewModel.uiState.value.items.indexOfFirst { it.id == cardId }
+            while (deckViewModel.uiState.value.guidedShareIndex != cardIndex && deckViewModel.uiState.value.guidedShareIndex < cardIndex) {
+                deckViewModel.skipCurrentItem()
+            }
+            assertEquals(cardIndex, deckViewModel.uiState.value.guidedShareIndex)
+
+            // Trigger share for Text Card
+            tapDesc(scenario, "Share")
+            waitUntil(20_000L) { intents.isNotEmpty() }
+            val chooser = intents.removeAt(0)
+            assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+            val sendIntent = IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_INTENT, Intent::class.java)
+            assertNotNull(sendIntent)
+            assertEquals(Intent.ACTION_SEND, sendIntent!!.action)
+            assertEquals("image/jpeg", sendIntent.type)
+            val streamUri = IntentCompat.getParcelableExtra(sendIntent, Intent.EXTRA_STREAM, Uri::class.java)
+            assertNotNull(streamUri)
+            assertTrue("URI authority must be fileprovider", streamUri!!.authority?.endsWith(".fileprovider") == true)
+            assertTrue("URI path must contain sequence_text_cards", streamUri.path?.contains("sequence_text_cards") == true)
+            assertFalse("Title must not be in URI path or filename", streamUri.path?.contains("UPDATED") == true)
+            assertTrue(sendIntent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+            assertEquals(0, sendIntent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            assertEquals(0, sendIntent.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+
+            // Verify Recent Creations history was not modified by Text Card share
+            val history = repository.creations.first()
+            assertEquals("Recent Creations history must be unchanged by Text Card", 4, history.size)
         } finally {
             scenario.close()
         }

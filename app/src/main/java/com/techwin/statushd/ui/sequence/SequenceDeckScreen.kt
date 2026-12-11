@@ -3,28 +3,24 @@ package com.techwin.statushd.ui.sequence
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -32,39 +28,21 @@ import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
@@ -72,24 +50,15 @@ import com.techwin.statushd.R
 import com.techwin.statushd.feature.recent.RecentCreation
 import com.techwin.statushd.feature.recent.RecentCreationAvailability
 import com.techwin.statushd.feature.recent.RecentCreationsIntents
-import com.techwin.statushd.feature.sequence.PhotoPreviewDuration
-import com.techwin.statushd.feature.sequence.SequenceAvailability
-import com.techwin.statushd.feature.sequence.SequenceDeckItem
-import com.techwin.statushd.feature.sequence.SequenceDeckMode
-import com.techwin.statushd.feature.sequence.SequenceDeckState
-import com.techwin.statushd.feature.sequence.SequenceDeckViewModel
-import com.techwin.statushd.feature.sequence.SequenceMediaType
+import com.techwin.statushd.feature.sequence.*
+import com.techwin.statushd.feature.sequence.textcard.*
 import com.techwin.statushd.ui.components.FlowDeckMotion
 import com.techwin.statushd.ui.components.rememberFlowDeckReducedMotion
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
-/**
- * Sequence Deck Phase 1.
- *
- * Deck state is URI-free. [latestCreations] is the live Recent Creations list; it is
- * consulted transiently, immediately before Open/Share, to resolve a stable id to its
- * current output URI. That URI is never written back into desired deck state.
- */
 @Composable
 fun SequenceDeckScreen(
     viewModel: SequenceDeckViewModel,
@@ -103,10 +72,12 @@ fun SequenceDeckScreen(
 
     val resolveAvailable: (SequenceDeckItem?) -> RecentCreation? = { item ->
         item?.let { deckItem ->
-            latestCreations.firstOrNull {
-                it.id == deckItem.creationId &&
-                    it.availability == RecentCreationAvailability.AVAILABLE
-            }
+            if (deckItem is SequenceMediaItem) {
+                latestCreations.firstOrNull {
+                    it.id == deckItem.id &&
+                        it.availability == RecentCreationAvailability.AVAILABLE
+                }
+            } else null
         }
     }
 
@@ -125,15 +96,16 @@ fun SequenceDeckScreen(
                 onPhotoDurationSelected = viewModel::setPhotoDuration,
                 onPreviewAll = { viewModel.startPreview() },
                 onShareAll = viewModel::startGuidedShare,
+                onAddTextCard = { viewModel.startEditTextCard(null) },
                 onMoveEarlier = viewModel::moveEarlier,
                 onMoveLater = viewModel::moveLater,
                 onMoveToBeginning = viewModel::moveToBeginning,
                 onMoveToEnd = viewModel::moveToEnd,
                 onRemove = viewModel::remove,
-                onPreviewItem = { item -> viewModel.startPreview(item.creationId) }
+                onPreviewItem = { item -> viewModel.startPreview(item.id) },
+                onEditItem = { item -> viewModel.startEditTextCard(item.id) }
             )
         }
-
         SequenceDeckMode.PREVIEW -> {
             PreviewContent(
                 uiState = uiState,
@@ -142,28 +114,39 @@ fun SequenceDeckScreen(
                 onPrevious = viewModel::previewPrevious,
                 onNext = viewModel::previewNext,
                 onExit = viewModel::exitPreview,
-                onOpen = { item -> openCreation(context, resolveAvailable(item)) }
+                onOpen = { item -> openCreation(context, resolveAvailable(item)!!) }
             )
         }
-
         SequenceDeckMode.GUIDED_SHARE -> {
             GuidedShareContent(
                 uiState = uiState,
                 resolveAvailable = resolveAvailable,
                 onShare = { item ->
-                    val creation = resolveAvailable(item)
-                    if (creation == null) {
-                        viewModel.markCurrentUnavailable()
-                    } else {
-                        shareCreation(context, creation)
-                        viewModel.markChooserActive(true)
+                    if (item is SequenceMediaItem) {
+                        val creation = resolveAvailable(item)
+                        if (creation == null) {
+                            viewModel.markCurrentUnavailable()
+                        } else {
+                            shareCreation(context, creation)
+                            viewModel.markChooserActive(true)
+                        }
                     }
                 },
                 onDone = viewModel::markCurrentCompleteAndContinue,
                 onShareAgain = viewModel::shareCurrentAgain,
                 onSkip = viewModel::skipCurrentItem,
                 onUnavailable = viewModel::markCurrentUnavailable,
-                onExit = viewModel::exitGuidedShare
+                onExit = viewModel::exitGuidedShare,
+                viewModel = viewModel
+            )
+        }
+        SequenceDeckMode.EDIT_TEXT_CARD -> {
+            val itemToEdit = uiState.items.find { it.id == uiState.editingTextCardId } as? SequenceTextCardItem
+            EditTextCardContent(
+                initialTitle = itemToEdit?.title ?: "",
+                reducedMotion = reducedMotion,
+                onSave = { title -> viewModel.saveTextCard(uiState.editingTextCardId, title) },
+                onExit = viewModel::exitEditTextCard
             )
         }
     }
@@ -177,12 +160,14 @@ private fun BoardContent(
     onPhotoDurationSelected: (Int) -> Unit,
     onPreviewAll: () -> Unit,
     onShareAll: () -> Unit,
+    onAddTextCard: () -> Unit,
     onMoveEarlier: (String) -> Unit,
     onMoveLater: (String) -> Unit,
     onMoveToBeginning: (String) -> Unit,
     onMoveToEnd: (String) -> Unit,
     onRemove: (String) -> Unit,
     onPreviewItem: (SequenceDeckItem) -> Unit,
+    onEditItem: (SequenceDeckItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Scaffold(
@@ -225,7 +210,9 @@ private fun BoardContent(
                 isAllAuthoritative = uiState.isAllAuthoritative,
                 totalDurationMs = uiState.totalDurationMs,
                 onPreviewAll = onPreviewAll,
-                onShareAll = onShareAll
+                onShareAll = onShareAll,
+                onAddTextCard = onAddTextCard,
+                canAddTextCard = uiState.items.size < SequenceDeckViewModel.MAX_ITEMS && uiState.textCardCount < TextCardPolicy.MAX_DECK_TEXT_CARDS
             )
 
             if (uiState.noAvailableNotice) {
@@ -242,18 +229,19 @@ private fun BoardContent(
             ) {
                 itemsIndexed(
                     items = uiState.items,
-                    key = { _, item -> item.creationId }
+                    key = { _, item -> item.id }
                 ) { index, item ->
                     SequenceDeckItemCard(
                         item = item,
                         index = index,
                         totalCount = uiState.items.size,
-                        onMoveEarlier = { onMoveEarlier(item.creationId) },
-                        onMoveLater = { onMoveLater(item.creationId) },
-                        onMoveToBeginning = { onMoveToBeginning(item.creationId) },
-                        onMoveToEnd = { onMoveToEnd(item.creationId) },
-                        onRemove = { onRemove(item.creationId) },
-                        onPreview = { onPreviewItem(item) }
+                        onMoveEarlier = { onMoveEarlier(item.id) },
+                        onMoveLater = { onMoveLater(item.id) },
+                        onMoveToBeginning = { onMoveToBeginning(item.id) },
+                        onMoveToEnd = { onMoveToEnd(item.id) },
+                        onRemove = { onRemove(item.id) },
+                        onPreview = { onPreviewItem(item) },
+                        onEdit = { onEditItem(item) }
                     )
                 }
             }
@@ -269,7 +257,9 @@ private fun SequenceDeckControls(
     isAllAuthoritative: Boolean,
     totalDurationMs: Long,
     onPreviewAll: () -> Unit,
-    onShareAll: () -> Unit
+    onShareAll: () -> Unit,
+    onAddTextCard: () -> Unit,
+    canAddTextCard: Boolean
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -339,6 +329,24 @@ private fun SequenceDeckControls(
                 Text(stringResource(R.string.sequence_guided_share))
             }
         }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Start
+        ) {
+            OutlinedButton(onClick = onAddTextCard, enabled = canAddTextCard) {
+                Icon(Icons.Default.TextFields, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.sequence_text_card_add))
+            }
+        }
+
+        if (!canAddTextCard) {
+            Text(
+                text = stringResource(R.string.sequence_capacity_deck) + " " + stringResource(R.string.sequence_capacity_text_cards),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -370,13 +378,24 @@ private fun SequenceDeckItemCard(
     onMoveToBeginning: () -> Unit,
     onMoveToEnd: () -> Unit,
     onRemove: () -> Unit,
-    onPreview: () -> Unit
+    onPreview: () -> Unit,
+    onEdit: () -> Unit
 ) {
-    val isPhoto = item.mediaType == SequenceMediaType.PHOTO
+    val isPhoto = item is SequenceMediaItem && item.mediaType == SequenceMediaType.PHOTO
+    val isVideo = item is SequenceMediaItem && item.mediaType == SequenceMediaType.VIDEO
+    val isTextCard = item is SequenceTextCardItem
     val isUnavailable = item.availability == SequenceAvailability.UNAVAILABLE
 
+    val itemContentDescription = if (isTextCard) {
+        stringResource(R.string.sequence_text_card_row_desc, index + 1, totalCount)
+    } else null
+
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics {
+                itemContentDescription?.let { contentDescription = it }
+            },
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -399,17 +418,27 @@ private fun SequenceDeckItemCard(
                             .size(32.dp)
                             .clip(CircleShape)
                             .background(
-                                if (isPhoto) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.secondaryContainer
+                                when {
+                                    isPhoto -> MaterialTheme.colorScheme.primaryContainer
+                                    isVideo -> MaterialTheme.colorScheme.secondaryContainer
+                                    else -> MaterialTheme.colorScheme.tertiaryContainer
+                                }
                             ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = if (isPhoto) Icons.Default.Image else Icons.Default.Videocam,
+                            imageVector = when {
+                                isPhoto -> Icons.Default.Image
+                                isVideo -> Icons.Default.Videocam
+                                else -> Icons.Default.TextFields
+                            },
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
-                            tint = if (isPhoto) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.secondary
+                            tint = when {
+                                isPhoto -> MaterialTheme.colorScheme.primary
+                                isVideo -> MaterialTheme.colorScheme.secondary
+                                else -> MaterialTheme.colorScheme.tertiary
+                            }
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
@@ -435,13 +464,31 @@ private fun SequenceDeckItemCard(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        } else {
+                        } else if (isVideo) {
                             Text(
                                 text = stringResource(
                                     R.string.sequence_video_with_duration,
-                                    item.durationMs?.let { formatDuration(it) }
+                                    item.previewDurationMs?.let { formatDuration(it) }
                                         ?: stringResource(R.string.sequence_unknown_duration)
                                 ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else if (isTextCard) {
+                            Text(
+                                text = stringResource(R.string.sequence_text_card_label),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.tertiary
+                            )
+                            Text(
+                                text = (item as SequenceTextCardItem).title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(R.string.sequence_text_card_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -508,6 +555,18 @@ private fun SequenceDeckItemCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
+                if (isTextCard) {
+                    OutlinedButton(onClick = onEdit, enabled = !isUnavailable) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.sequence_text_card_edit))
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
                 FilledTonalButton(onClick = onPreview, enabled = !isUnavailable) {
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
@@ -542,10 +601,10 @@ private fun PreviewContent(
 ) {
     val items = uiState.items
     val index = uiState.previewIndex
-    val currentItem = uiState.currentPreviewItem
     val hasPrevious = hasAvailableBefore(items, index)
     val hasNext = hasAvailableAfter(items, index)
     val transitionMs = FlowDeckMotion.resolveDuration(FlowDeckMotion.QUICK_MS, reducedMotion)
+    val context = LocalContext.current
 
     Scaffold(
         topBar = {
@@ -603,7 +662,7 @@ private fun PreviewContent(
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
-                        shown.mediaType == SequenceMediaType.PHOTO -> {
+                        shown is SequenceMediaItem && shown.mediaType == SequenceMediaType.PHOTO -> {
                             val creation = resolveAvailable(shown)
                             if (creation == null) {
                                 Text(
@@ -619,6 +678,37 @@ private fun PreviewContent(
                                 )
                             }
                         }
+                        shown is SequenceTextCardItem -> {
+                            val layoutRes = TextCardLayoutPolicy.calculateSignalLayout(shown.title)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                if (layoutRes is LayoutResult.Success) {
+                                    SignalTextCardPreviewView(
+                                        layout = layoutRes.layout,
+                                        contentDescription = context.getString(
+                                            R.string.sequence_text_card_preview_desc,
+                                            shown.title
+                                        ),
+                                        modifier = Modifier.fillMaxWidth(0.8f)
+                                    )
+                                } else {
+                                    Text(
+                                        text = stringResource(R.string.sequence_text_card_render_failed),
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                Spacer(Modifier.height(16.dp))
+                                Text(
+                                    text = stringResource(R.string.sequence_text_card_duration_note),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 32.dp)
+                                )
+                            }
+                        }
                         else -> {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(
@@ -630,7 +720,7 @@ private fun PreviewContent(
                                 Text(
                                     text = stringResource(
                                         R.string.sequence_video_with_duration,
-                                        shown.durationMs?.let { formatDuration(it) }
+                                        shown.previewDurationMs?.let { formatDuration(it) }
                                             ?: stringResource(R.string.sequence_unknown_duration)
                                     )
                                 )
@@ -680,11 +770,16 @@ private fun GuidedShareContent(
     onShareAgain: () -> Unit,
     onSkip: () -> Unit,
     onUnavailable: () -> Unit,
-    onExit: () -> Unit
+    onExit: () -> Unit,
+    viewModel: SequenceDeckViewModel
 ) {
     val currentItem = uiState.currentGuidedShareItem
     val index = uiState.guidedShareIndex
     val totalCount = uiState.items.size
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    var renderError by remember { mutableStateOf(false) }
+    var renderErrorMsg by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
         topBar = {
@@ -741,7 +836,7 @@ private fun GuidedShareContent(
                     Text(stringResource(R.string.sequence_return_to_deck))
                 }
             } else if (currentItem.availability == SequenceAvailability.UNAVAILABLE ||
-                resolveAvailable(currentItem) == null
+                (currentItem is SequenceMediaItem && resolveAvailable(currentItem) == null)
             ) {
                 Text(
                     text = stringResource(R.string.sequence_item_unavailable, index + 1),
@@ -769,17 +864,52 @@ private fun GuidedShareContent(
                 OutlinedButton(onClick = onSkip) {
                     Text(stringResource(R.string.sequence_skip))
                 }
-            } else {
+            } else if (renderError) {
+                val errorText = when (renderErrorMsg) {
+                    "NotEnoughTemporarySpace" -> stringResource(R.string.sequence_text_card_error_storage)
+                    else -> stringResource(R.string.sequence_text_card_render_failed)
+                }
                 Text(
-                    stringResource(
-                        R.string.sequence_deck_item_count,
-                        index + 1,
-                        totalCount
-                    )
+                    text = errorText,
+                    color = MaterialTheme.colorScheme.error
                 )
+                Spacer(Modifier.height(24.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Button(onClick = { renderError = false; renderErrorMsg = null }) {
+                        Text(stringResource(R.string.sequence_text_card_try_again))
+                    }
+                    OutlinedButton(onClick = onSkip) {
+                        Text(stringResource(R.string.sequence_skip))
+                    }
+                }
+            } else {
+                Text(stringResource(R.string.sequence_deck_item_count, index + 1, totalCount))
                 Spacer(Modifier.height(32.dp))
                 Button(
-                    onClick = { onShare(currentItem) },
+                    onClick = {
+                        if (currentItem is SequenceTextCardItem) {
+                            coroutineScope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    val renderResult = TextCardRenderer.render(currentItem)
+                                    if (renderResult is TextCardRenderResult.Success) {
+                                        TextCardStorage.storeRenderedCard(context, renderResult.bitmap)
+                                    } else {
+                                        TextCardStorageResult.Failure("RenderFailed")
+                                    }
+                                }
+                                if (result is TextCardStorageResult.Success) {
+                                    val chooser = TextCardShareIntents.createShareChooser(result.uri)
+                                    context.startActivity(chooser)
+                                    viewModel.markChooserActive(true)
+                                } else {
+                                    renderErrorMsg = (result as? TextCardStorageResult.Failure)?.reason
+                                    renderError = true
+                                }
+                            }
+                        } else {
+                            onShare(currentItem)
+                        }
+                    },
                     modifier = Modifier.size(120.dp),
                     shape = CircleShape
                 ) {
@@ -798,44 +928,231 @@ private fun GuidedShareContent(
     }
 }
 
-private fun hasAvailableAfter(items: List<SequenceDeckItem>, from: Int): Boolean {
-    if (items.isEmpty()) return false
-    for (i in (from + 1)..items.lastIndex) {
-        if (items[i].availability == SequenceAvailability.AVAILABLE) return true
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditTextCardContent(
+    initialTitle: String,
+    reducedMotion: Boolean,
+    onSave: (String) -> Unit,
+    onExit: () -> Unit
+) {
+    var title by remember { mutableStateOf(initialTitle) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    val validation = TextCardPolicy.validateTitle(title)
+    val isValidValidation = validation is TextCardValidationResult.Valid
+    val transitionMs = FlowDeckMotion.resolveDuration(FlowDeckMotion.QUICK_MS, reducedMotion)
+    val context = LocalContext.current
+
+    val layoutRes = remember(title, isValidValidation) {
+        if (isValidValidation) {
+            TextCardLayoutPolicy.calculateSignalLayout((validation as TextCardValidationResult.Valid).normalizedTitle)
+        } else {
+            null
+        }
     }
-    return false
+
+    val isValid = isValidValidation && layoutRes is LayoutResult.Success
+
+    BackHandler {
+        if (title != initialTitle) {
+            showDiscardDialog = true
+        } else {
+            onExit()
+        }
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            title = { Text(stringResource(R.string.sequence_text_card_discard_prompt)) },
+            confirmButton = {
+                Button(onClick = {
+                    showDiscardDialog = false
+                    onExit()
+                }) {
+                    Text(stringResource(R.string.sequence_text_card_discard))
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showDiscardDialog = false }) {
+                    Text(stringResource(R.string.sequence_text_card_keep_editing))
+                }
+            }
+        )
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(if (initialTitle.isEmpty()) R.string.sequence_text_card_add else R.string.sequence_text_card_edit)) },
+                navigationIcon = {
+                    IconButton(onClick = {
+                        if (title != initialTitle) {
+                            showDiscardDialog = true
+                        } else {
+                            onExit()
+                        }
+                    }) {
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.sequence_back))
+                    }
+                },
+                actions = {
+                    Button(
+                        onClick = { onSave(title) },
+                        enabled = isValid,
+                        modifier = Modifier.padding(end = 8.dp)
+                    ) {
+                        Text(stringResource(if (initialTitle.isEmpty()) R.string.sequence_text_card_add_to_deck else R.string.sequence_text_card_save))
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        val scrollState = rememberScrollState()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(scrollState)
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            val length = title.trim().let { if (it.isEmpty()) 0 else it.codePointCount(0, it.length) }
+            val lines = title.trim().let { if (it.isEmpty()) 0 else it.split('\n').size }
+
+            val errorMessage = when {
+                validation is TextCardValidationResult.EmptyTitle && title.isNotBlank() ->
+                    stringResource(R.string.sequence_text_card_error_empty)
+                validation is TextCardValidationResult.TooLong ->
+                    stringResource(R.string.sequence_text_card_error_too_long)
+                validation is TextCardValidationResult.TooManyLines ->
+                    stringResource(R.string.sequence_text_card_error_too_many_lines)
+                validation is TextCardValidationResult.UnsupportedControlCharacter ->
+                    stringResource(R.string.sequence_text_card_error_unsupported_char)
+                layoutRes is LayoutResult.CannotFit ->
+                    stringResource(R.string.sequence_text_card_error_cannot_fit)
+                else -> null
+            }
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text(stringResource(R.string.sequence_text_card_title_hint)) },
+                modifier = Modifier.fillMaxWidth(),
+                isError = errorMessage != null,
+                supportingText = {
+                    if (errorMessage != null) {
+                        Text(errorMessage, color = MaterialTheme.colorScheme.error)
+                    } else {
+                        Text("$length/80 chars, $lines/3 lines")
+                    }
+                }
+            )
+
+            Spacer(Modifier.height(16.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                AssistChip(
+                    onClick = {},
+                    label = { Text(stringResource(R.string.sequence_text_card_signal_style)) }
+                )
+                AssistChip(
+                    onClick = {},
+                    label = { Text(stringResource(R.string.sequence_text_card_portrait_spec)) }
+                )
+                AssistChip(
+                    onClick = {},
+                    label = { Text(stringResource(R.string.sequence_text_card_duration)) }
+                )
+            }
+
+            Spacer(Modifier.height(24.dp))
+
+            AnimatedVisibility(
+                visible = isValid,
+                enter = fadeIn(tween(transitionMs)),
+                exit = fadeOut(tween(transitionMs))
+            ) {
+                if (layoutRes is LayoutResult.Success) {
+                    SignalTextCardPreviewView(
+                        layout = layoutRes.layout,
+                        contentDescription = context.getString(
+                            R.string.sequence_text_card_preview_desc,
+                            (validation as TextCardValidationResult.Valid).normalizedTitle
+                        ),
+                        modifier = Modifier.fillMaxWidth(0.8f)
+                    )
+                }
+            }
+        }
+    }
 }
 
-private fun hasAvailableBefore(items: List<SequenceDeckItem>, from: Int): Boolean {
-    if (items.isEmpty() || from <= 0) return false
-    for (i in (from - 1) downTo 0) {
-        if (items[i].availability == SequenceAvailability.AVAILABLE) return true
+@Composable
+private fun SignalTextCardPreviewView(
+    layout: TextCardLayout,
+    contentDescription: String,
+    modifier: Modifier = Modifier
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .aspectRatio(1080f / 1920f)
+            .clip(RoundedCornerShape(8.dp))
+            .background(androidx.compose.ui.graphics.Color(0xFF121212))
+            .semantics {
+                this.contentDescription = contentDescription
+            }
+    ) {
+        val scale = maxWidth.value / 1080f
+        val density = LocalDensity.current
+
+        val accentWidthDp = (layout.accentBounds.width() * scale).dp
+        val accentHeightDp = (layout.accentBounds.height() * scale).dp
+        val accentLeftDp = (layout.accentBounds.left * scale).dp
+        val accentTopDp = (layout.accentBounds.top * scale).dp
+
+        val titleLeftDp = (layout.titleBounds.left * scale).dp
+        val titleTopDp = (layout.titleBounds.top * scale).dp
+        val titleFontSizeSp = with(density) { (layout.titleSizePx * scale).toSp() }
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .offset(x = accentLeftDp, y = accentTopDp)
+                    .width(accentWidthDp)
+                    .height(accentHeightDp)
+                    .background(androidx.compose.ui.graphics.Color(0xFFFFC107))
+            )
+            Text(
+                text = layout.formattedTitle,
+                color = androidx.compose.ui.graphics.Color.White,
+                fontSize = titleFontSizeSp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = titleFontSizeSp * 1.15f,
+                modifier = Modifier.offset(x = titleLeftDp, y = titleTopDp)
+            )
+        }
     }
-    return false
 }
 
-private fun openCreation(context: Context, creation: RecentCreation?) {
-    if (creation == null) return
+private fun openCreation(context: Context, creation: RecentCreation) {
     try {
-        context.startActivity(RecentCreationsIntents.createOpenIntent(creation))
+        val intent = RecentCreationsIntents.createOpenIntent(creation)
+        context.startActivity(intent)
     } catch (_: Exception) {
-        Toast.makeText(
-            context,
-            context.getString(R.string.sequence_open_no_app),
-            Toast.LENGTH_SHORT
-        ).show()
+        Toast.makeText(context, R.string.sequence_open_no_app, Toast.LENGTH_SHORT).show()
     }
 }
 
 private fun shareCreation(context: Context, creation: RecentCreation) {
     try {
-        context.startActivity(RecentCreationsIntents.createShareChooser(creation))
+        val chooser = RecentCreationsIntents.createShareChooser(creation)
+        context.startActivity(chooser)
     } catch (_: Exception) {
-        Toast.makeText(
-            context,
-            context.getString(R.string.sequence_share_no_app),
-            Toast.LENGTH_SHORT
-        ).show()
+        Toast.makeText(context, R.string.sequence_share_no_app, Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -844,4 +1161,22 @@ private fun formatDuration(millis: Long): String {
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
     return String.format("%02d:%02d", minutes, seconds)
+}
+
+private fun hasAvailableBefore(items: List<SequenceDeckItem>, index: Int): Boolean {
+    if (items.isEmpty() || index <= 0) return false
+    val start = (index - 1).coerceAtMost(items.lastIndex)
+    for (i in start downTo 0) {
+        if (items[i].availability == SequenceAvailability.AVAILABLE) return true
+    }
+    return false
+}
+
+private fun hasAvailableAfter(items: List<SequenceDeckItem>, index: Int): Boolean {
+    if (items.isEmpty()) return false
+    val start = (index + 1).coerceAtLeast(0)
+    for (i in start..items.lastIndex) {
+        if (items[i].availability == SequenceAvailability.AVAILABLE) return true
+    }
+    return false
 }

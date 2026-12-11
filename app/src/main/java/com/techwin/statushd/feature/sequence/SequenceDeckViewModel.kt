@@ -4,18 +4,14 @@ import androidx.lifecycle.ViewModel
 import com.techwin.statushd.feature.recent.RecentCreation
 import com.techwin.statushd.feature.recent.RecentCreationAvailability
 import com.techwin.statushd.feature.recent.RecentCreationMediaType
+import com.techwin.statushd.feature.sequence.textcard.TextCardPolicy
+import com.techwin.statushd.feature.sequence.textcard.TextCardValidationResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.UUID
 
-/**
- * Owns the Sequence Deck state machine.
- *
- * State is intentionally URI-free: only stable creation ids, media type, duration,
- * availability and ordinal are kept. The ViewModel survives configuration changes via
- * the standard ViewModel lifecycle; process death resets the deck (no persistence).
- */
 class SequenceDeckViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow(SequenceDeckState())
@@ -26,7 +22,7 @@ class SequenceDeckViewModel : ViewModel() {
         val deduped = creations.distinctBy { it.id }.take(MAX_ITEMS)
         _uiState.update {
             it.copy(
-                items = deduped.mapIndexed { index, creation -> creation.toDeckItem(index) },
+                items = deduped.mapIndexed { index, creation -> creation.toMediaItem(index) }.recalculateOrdinals(),
                 noAvailableNotice = false
             )
         }
@@ -36,42 +32,39 @@ class SequenceDeckViewModel : ViewModel() {
         _uiState.update { it.copy(photoDurationSeconds = seconds) }
     }
 
-    /**
-     * Reconciles availability (and any newly known duration) against the latest
-     * Recent Creations list. Items that disappeared from the list become UNAVAILABLE.
-     * Order and ordinals are preserved.
-     */
     fun reconcileAvailability(latestCreations: List<RecentCreation>) {
         val latest = latestCreations.associateBy { it.id }
         _uiState.update { state ->
             if (state.items.isEmpty()) return@update state
             val reconciled = state.items.map { item ->
-                val current = latest[item.creationId]
-                val availability = when {
-                    current == null -> SequenceAvailability.UNAVAILABLE
-                    current.availability == RecentCreationAvailability.AVAILABLE ->
-                        SequenceAvailability.AVAILABLE
-                    else -> SequenceAvailability.UNAVAILABLE
+                if (item is SequenceMediaItem) {
+                    val current = latest[item.id]
+                    val availability = when {
+                        current == null -> SequenceAvailability.UNAVAILABLE
+                        current.availability == RecentCreationAvailability.AVAILABLE ->
+                            SequenceAvailability.AVAILABLE
+                        else -> SequenceAvailability.UNAVAILABLE
+                    }
+                    item.copy(
+                        availability = availability,
+                        durationMs = item.durationMs ?: current?.durationMs
+                    )
+                } else {
+                    item
                 }
-                item.copy(
-                    availability = availability,
-                    durationMs = item.durationMs ?: current?.durationMs
-                )
             }
             state.copy(items = reconciled)
         }
     }
 
-    // --- Board reordering ---
-
     fun moveEarlier(id: String) {
         _uiState.update { state ->
-            val index = state.items.indexOfFirst { it.creationId == id }
+            val index = state.items.indexOfFirst { it.id == id }
             if (index > 0) {
                 val mut = state.items.toMutableList()
                 val item = mut.removeAt(index)
                 mut.add(index - 1, item)
-                state.copy(items = mut)
+                state.copy(items = mut.recalculateOrdinals())
             } else {
                 state
             }
@@ -80,12 +73,12 @@ class SequenceDeckViewModel : ViewModel() {
 
     fun moveLater(id: String) {
         _uiState.update { state ->
-            val index = state.items.indexOfFirst { it.creationId == id }
+            val index = state.items.indexOfFirst { it.id == id }
             if (index != -1 && index < state.items.lastIndex) {
                 val mut = state.items.toMutableList()
                 val item = mut.removeAt(index)
                 mut.add(index + 1, item)
-                state.copy(items = mut)
+                state.copy(items = mut.recalculateOrdinals())
             } else {
                 state
             }
@@ -94,12 +87,12 @@ class SequenceDeckViewModel : ViewModel() {
 
     fun moveToBeginning(id: String) {
         _uiState.update { state ->
-            val index = state.items.indexOfFirst { it.creationId == id }
+            val index = state.items.indexOfFirst { it.id == id }
             if (index > 0) {
                 val mut = state.items.toMutableList()
                 val item = mut.removeAt(index)
                 mut.add(0, item)
-                state.copy(items = mut)
+                state.copy(items = mut.recalculateOrdinals())
             } else {
                 state
             }
@@ -108,23 +101,22 @@ class SequenceDeckViewModel : ViewModel() {
 
     fun moveToEnd(id: String) {
         _uiState.update { state ->
-            val index = state.items.indexOfFirst { it.creationId == id }
+            val index = state.items.indexOfFirst { it.id == id }
             if (index != -1 && index < state.items.lastIndex) {
                 val mut = state.items.toMutableList()
                 val item = mut.removeAt(index)
                 mut.add(item)
-                state.copy(items = mut)
+                state.copy(items = mut.recalculateOrdinals())
             } else {
                 state
             }
         }
     }
 
-    /** Removes an item from the Deck only. Recent Creations history is untouched. */
     fun remove(id: String) {
         _uiState.update { state ->
-            val mut = state.items.filterNot { it.creationId == id }
-            if (mut.size == state.items.size) state else state.copy(items = mut)
+            val mut = state.items.filterNot { it.id == id }
+            if (mut.size == state.items.size) state else state.copy(items = mut.recalculateOrdinals())
         }
     }
 
@@ -132,20 +124,13 @@ class SequenceDeckViewModel : ViewModel() {
         _uiState.value = SequenceDeckState()
     }
 
-    // --- Preview Flow ---
-
-    /**
-     * Starts Preview at the first AVAILABLE item. If [fromCreationId] refers to an
-     * available item, Preview starts there; otherwise it falls back to the first
-     * available item. If no item is available, Preview does not start and a notice is set.
-     */
-    fun startPreview(fromCreationId: String? = null) {
+    fun startPreview(fromId: String? = null) {
         _uiState.update { state ->
             if (state.items.isEmpty()) {
                 return@update state.copy(noAvailableNotice = true)
             }
-            val requested = fromCreationId
-                ?.let { id -> state.items.indexOfFirst { it.creationId == id && it.availability == SequenceAvailability.AVAILABLE } }
+            val requested = fromId
+                ?.let { id -> state.items.indexOfFirst { it.id == id && it.availability == SequenceAvailability.AVAILABLE } }
                 ?: -1
             val startIndex = if (requested >= 0) requested else state.firstAvailableIndex
             if (startIndex < 0) {
@@ -182,8 +167,6 @@ class SequenceDeckViewModel : ViewModel() {
         }
     }
 
-    // --- Guided Share Flow ---
-
     fun startGuidedShare() {
         _uiState.update { state ->
             if (state.items.isEmpty()) {
@@ -193,11 +176,9 @@ class SequenceDeckViewModel : ViewModel() {
             if (first < 0) {
                 return@update state.copy(noAvailableNotice = true)
             }
-            // Any item already known to be unavailable is recorded up-front so that the
-            // guided run can reach completion without prompting for items never shown.
             val preUnavailable = state.items
                 .filter { it.availability == SequenceAvailability.UNAVAILABLE }
-                .map { it.creationId }
+                .map { it.id }
                 .toSet()
             state.copy(
                 mode = SequenceDeckMode.GUIDED_SHARE,
@@ -211,7 +192,6 @@ class SequenceDeckViewModel : ViewModel() {
         }
     }
 
-    /** Records that the system chooser was launched. Must never mark completion. */
     fun markChooserActive(active: Boolean) {
         _uiState.update { it.copy(chooserActive = active) }
     }
@@ -219,11 +199,10 @@ class SequenceDeckViewModel : ViewModel() {
     fun markCurrentCompleteAndContinue() {
         _uiState.update { state ->
             val current = state.items.getOrNull(state.guidedShareIndex) ?: return@update state
-            advanceGuidedShare(state.copy(completedIds = state.completedIds + current.creationId))
+            advanceGuidedShare(state.copy(completedIds = state.completedIds + current.id))
         }
     }
 
-    /** Stays on the current item; merely clears the chooser-active prompt. */
     fun shareCurrentAgain() {
         _uiState.update { it.copy(chooserActive = false) }
     }
@@ -231,15 +210,14 @@ class SequenceDeckViewModel : ViewModel() {
     fun skipCurrentItem() {
         _uiState.update { state ->
             val current = state.items.getOrNull(state.guidedShareIndex) ?: return@update state
-            advanceGuidedShare(state.copy(skippedIds = state.skippedIds + current.creationId))
+            advanceGuidedShare(state.copy(skippedIds = state.skippedIds + current.id))
         }
     }
 
-    /** Records the current item as unavailable and advances to the next available item. */
     fun markCurrentUnavailable() {
         _uiState.update { state ->
             val current = state.items.getOrNull(state.guidedShareIndex) ?: return@update state
-            advanceGuidedShare(state.copy(unavailableIds = state.unavailableIds + current.creationId))
+            advanceGuidedShare(state.copy(unavailableIds = state.unavailableIds + current.id))
         }
     }
 
@@ -265,6 +243,74 @@ class SequenceDeckViewModel : ViewModel() {
         }
     }
 
+    // --- Text Card Logic ---
+
+    fun startEditTextCard(id: String?) {
+        _uiState.update { state ->
+            state.copy(
+                mode = SequenceDeckMode.EDIT_TEXT_CARD,
+                editingTextCardId = id
+            )
+        }
+    }
+
+    fun saveTextCard(id: String?, title: String): Boolean {
+        val result = TextCardPolicy.validateTitle(title)
+        if (result !is TextCardValidationResult.Valid) return false
+
+        val current = _uiState.value
+        if (id == null) {
+            if (current.items.size >= MAX_ITEMS) return false
+            if (current.textCardCount >= TextCardPolicy.MAX_DECK_TEXT_CARDS) return false
+        }
+
+        val newTitle = result.normalizedTitle
+        var saved = false
+        _uiState.update { state ->
+            if (id == null) {
+                if (state.items.size >= MAX_ITEMS) return@update state
+                if (state.textCardCount >= TextCardPolicy.MAX_DECK_TEXT_CARDS) return@update state
+
+                saved = true
+                val newItem = SequenceTextCardItem(
+                    id = UUID.randomUUID().toString(),
+                    ordinal = 0,
+                    title = newTitle
+                )
+                val mut = state.items.toMutableList()
+                mut.add(newItem)
+                state.copy(
+                    items = mut.recalculateOrdinals(),
+                    mode = SequenceDeckMode.BOARD,
+                    editingTextCardId = null
+                )
+            } else {
+                saved = true
+                val mut = state.items.toMutableList()
+                val idx = mut.indexOfFirst { it.id == id }
+                if (idx != -1) {
+                    val existing = mut[idx] as SequenceTextCardItem
+                    mut[idx] = existing.copy(title = newTitle)
+                }
+                state.copy(
+                    items = mut.recalculateOrdinals(),
+                    mode = SequenceDeckMode.BOARD,
+                    editingTextCardId = null
+                )
+            }
+        }
+        return saved
+    }
+
+    fun exitEditTextCard() {
+        _uiState.update { state ->
+            state.copy(
+                mode = SequenceDeckMode.BOARD,
+                editingTextCardId = null
+            )
+        }
+    }
+
     fun handleBackPress(): Boolean {
         return when (uiState.value.mode) {
             SequenceDeckMode.PREVIEW -> {
@@ -277,6 +323,10 @@ class SequenceDeckViewModel : ViewModel() {
                 } else {
                     exitGuidedShare()
                 }
+                true
+            }
+            SequenceDeckMode.EDIT_TEXT_CARD -> {
+                exitEditTextCard()
                 true
             }
             else -> false
@@ -304,7 +354,7 @@ class SequenceDeckViewModel : ViewModel() {
         if (items.isEmpty()) return -1
         val start = (from + 1).coerceAtLeast(0)
         for (i in start..items.lastIndex) {
-            val id = items[i].creationId
+            val id = items[i].id
             if (id !in completedIds && id !in skippedIds && id !in unavailableIds) return i
         }
         return -1
@@ -328,8 +378,8 @@ class SequenceDeckViewModel : ViewModel() {
         return -1
     }
 
-    private fun RecentCreation.toDeckItem(index: Int) = SequenceDeckItem(
-        creationId = id,
+    private fun RecentCreation.toMediaItem(index: Int) = SequenceMediaItem(
+        id = id,
         mediaType = if (mediaType == RecentCreationMediaType.PHOTO) {
             SequenceMediaType.PHOTO
         } else {
@@ -346,5 +396,14 @@ class SequenceDeckViewModel : ViewModel() {
 
     companion object {
         const val MAX_ITEMS = 20
+    }
+}
+
+private fun List<SequenceDeckItem>.recalculateOrdinals(): List<SequenceDeckItem> {
+    return this.mapIndexed { index, item ->
+        when (item) {
+            is SequenceMediaItem -> item.copy(ordinal = index)
+            is SequenceTextCardItem -> item.copy(ordinal = index)
+        }
     }
 }
