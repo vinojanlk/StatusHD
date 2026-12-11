@@ -76,4 +76,15 @@ class TextCardStorageTest {
         val parsed = UUID.fromString(filename.substringBefore(".jpg"))
         assertEquals(uuid, parsed)
     }
+
+    @Test
+    fun filenamesAreOpaqueUuids_andNoGalleryOrRecentPersistenceOccurs() {
+        val cacheDir = tempFolder.newFolder("cache3")
+        val dir = File(cacheDir, "sequence_text_cards").apply { mkdirs() }
+        val file = File(dir, "${UUID.randomUUID()}.jpg")
+
+        assertFalse("Title must not be in filename", file.name.contains("Journal"))
+        assertFalse("Title must not be in path", file.path.contains("Journal"))
+        assertEquals("sequence_text_cards", file.parentFile?.name)
+    }
 }

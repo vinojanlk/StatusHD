@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -144,8 +145,9 @@ fun SequenceDeckScreen(
             val itemToEdit = uiState.items.find { it.id == uiState.editingTextCardId } as? SequenceTextCardItem
             EditTextCardContent(
                 initialTitle = itemToEdit?.title ?: "",
+                initialStyle = itemToEdit?.style ?: TextCardStyle.SIGNAL,
                 reducedMotion = reducedMotion,
-                onSave = { title -> viewModel.saveTextCard(uiState.editingTextCardId, title) },
+                onSave = { title, style -> viewModel.saveTextCard(uiState.editingTextCardId, title, style) },
                 onExit = viewModel::exitEditTextCard
             )
         }
@@ -387,7 +389,12 @@ private fun SequenceDeckItemCard(
     val isUnavailable = item.availability == SequenceAvailability.UNAVAILABLE
 
     val itemContentDescription = if (isTextCard) {
-        stringResource(R.string.sequence_text_card_row_desc, index + 1, totalCount)
+        val styleRes = when ((item as SequenceTextCardItem).style) {
+            TextCardStyle.SIGNAL -> R.string.sequence_text_card_row_desc_signal
+            TextCardStyle.JOURNAL -> R.string.sequence_text_card_row_desc_journal
+            TextCardStyle.TERMINAL -> R.string.sequence_text_card_row_desc_terminal
+        }
+        stringResource(styleRes, index + 1, totalCount)
     } else null
 
     Card(
@@ -487,8 +494,13 @@ private fun SequenceDeckItemCard(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                            val styleString = when ((item as SequenceTextCardItem).style) {
+                                TextCardStyle.SIGNAL -> stringResource(R.string.sequence_text_card_subtitle_signal)
+                                TextCardStyle.JOURNAL -> stringResource(R.string.sequence_text_card_subtitle_journal)
+                                TextCardStyle.TERMINAL -> stringResource(R.string.sequence_text_card_subtitle_terminal)
+                            }
                             Text(
-                                text = stringResource(R.string.sequence_text_card_subtitle),
+                                text = styleString,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -679,17 +691,21 @@ private fun PreviewContent(
                             }
                         }
                         shown is SequenceTextCardItem -> {
-                            val layoutRes = TextCardLayoutPolicy.calculateSignalLayout(shown.title)
+                            val layoutRes = TextCardLayoutPolicy.calculateLayout(shown.title, shown.style)
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 if (layoutRes is LayoutResult.Success) {
-                                    SignalTextCardPreviewView(
+                                    TextCardPreviewView(
                                         layout = layoutRes.layout,
                                         contentDescription = context.getString(
-                                            R.string.sequence_text_card_preview_desc,
+                                            when (shown.style) {
+                                                TextCardStyle.SIGNAL -> R.string.sequence_text_card_preview_desc_signal
+                                                TextCardStyle.JOURNAL -> R.string.sequence_text_card_preview_desc_journal
+                                                TextCardStyle.TERMINAL -> R.string.sequence_text_card_preview_desc_terminal
+                                            },
                                             shown.title
                                         ),
                                         modifier = Modifier.fillMaxWidth(0.8f)
@@ -932,20 +948,22 @@ private fun GuidedShareContent(
 @Composable
 private fun EditTextCardContent(
     initialTitle: String,
+    initialStyle: TextCardStyle,
     reducedMotion: Boolean,
-    onSave: (String) -> Unit,
+    onSave: (String, TextCardStyle) -> Unit,
     onExit: () -> Unit
 ) {
     var title by remember { mutableStateOf(initialTitle) }
+    var style by remember { mutableStateOf(initialStyle) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     val validation = TextCardPolicy.validateTitle(title)
     val isValidValidation = validation is TextCardValidationResult.Valid
     val transitionMs = FlowDeckMotion.resolveDuration(FlowDeckMotion.QUICK_MS, reducedMotion)
     val context = LocalContext.current
 
-    val layoutRes = remember(title, isValidValidation) {
+    val layoutRes = remember(title, style, isValidValidation) {
         if (isValidValidation) {
-            TextCardLayoutPolicy.calculateSignalLayout((validation as TextCardValidationResult.Valid).normalizedTitle)
+            TextCardLayoutPolicy.calculateLayout((validation as TextCardValidationResult.Valid).normalizedTitle, style)
         } else {
             null
         }
@@ -954,7 +972,7 @@ private fun EditTextCardContent(
     val isValid = isValidValidation && layoutRes is LayoutResult.Success
 
     BackHandler {
-        if (title != initialTitle) {
+        if (title != initialTitle || style != initialStyle) {
             showDiscardDialog = true
         } else {
             onExit()
@@ -987,7 +1005,7 @@ private fun EditTextCardContent(
                 title = { Text(stringResource(if (initialTitle.isEmpty()) R.string.sequence_text_card_add else R.string.sequence_text_card_edit)) },
                 navigationIcon = {
                     IconButton(onClick = {
-                        if (title != initialTitle) {
+                        if (title != initialTitle || style != initialStyle) {
                             showDiscardDialog = true
                         } else {
                             onExit()
@@ -998,7 +1016,7 @@ private fun EditTextCardContent(
                 },
                 actions = {
                     Button(
-                        onClick = { onSave(title) },
+                        onClick = { onSave(title, style) },
                         enabled = isValid,
                         modifier = Modifier.padding(end = 8.dp)
                     ) {
@@ -1055,10 +1073,29 @@ private fun EditTextCardContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                AssistChip(
-                    onClick = {},
+                FilterChip(
+                    selected = style == TextCardStyle.SIGNAL,
+                    onClick = { style = TextCardStyle.SIGNAL },
                     label = { Text(stringResource(R.string.sequence_text_card_signal_style)) }
                 )
+                FilterChip(
+                    selected = style == TextCardStyle.JOURNAL,
+                    onClick = { style = TextCardStyle.JOURNAL },
+                    label = { Text(stringResource(R.string.sequence_text_card_journal_style)) }
+                )
+                FilterChip(
+                    selected = style == TextCardStyle.TERMINAL,
+                    onClick = { style = TextCardStyle.TERMINAL },
+                    label = { Text(stringResource(R.string.sequence_text_card_terminal_style)) }
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 AssistChip(
                     onClick = {},
                     label = { Text(stringResource(R.string.sequence_text_card_portrait_spec)) }
@@ -1077,10 +1114,14 @@ private fun EditTextCardContent(
                 exit = fadeOut(tween(transitionMs))
             ) {
                 if (layoutRes is LayoutResult.Success) {
-                    SignalTextCardPreviewView(
+                    TextCardPreviewView(
                         layout = layoutRes.layout,
                         contentDescription = context.getString(
-                            R.string.sequence_text_card_preview_desc,
+                            when (style) {
+                                TextCardStyle.SIGNAL -> R.string.sequence_text_card_preview_desc_signal
+                                TextCardStyle.JOURNAL -> R.string.sequence_text_card_preview_desc_journal
+                                TextCardStyle.TERMINAL -> R.string.sequence_text_card_preview_desc_terminal
+                            },
                             (validation as TextCardValidationResult.Valid).normalizedTitle
                         ),
                         modifier = Modifier.fillMaxWidth(0.8f)
@@ -1092,16 +1133,18 @@ private fun EditTextCardContent(
 }
 
 @Composable
-private fun SignalTextCardPreviewView(
+private fun TextCardPreviewView(
     layout: TextCardLayout,
     contentDescription: String,
     modifier: Modifier = Modifier
 ) {
+    val backgroundColor = androidx.compose.ui.graphics.Color(layout.backgroundColor)
+
     BoxWithConstraints(
         modifier = modifier
             .aspectRatio(1080f / 1920f)
             .clip(RoundedCornerShape(8.dp))
-            .background(androidx.compose.ui.graphics.Color(0xFF121212))
+            .background(backgroundColor)
             .semantics {
                 this.contentDescription = contentDescription
             }
@@ -1109,27 +1152,64 @@ private fun SignalTextCardPreviewView(
         val scale = maxWidth.value / 1080f
         val density = LocalDensity.current
 
-        val accentWidthDp = (layout.accentBounds.width() * scale).dp
-        val accentHeightDp = (layout.accentBounds.height() * scale).dp
-        val accentLeftDp = (layout.accentBounds.left * scale).dp
-        val accentTopDp = (layout.accentBounds.top * scale).dp
-
         val titleLeftDp = (layout.titleBounds.left * scale).dp
         val titleTopDp = (layout.titleBounds.top * scale).dp
         val titleFontSizeSp = with(density) { (layout.titleSizePx * scale).toSp() }
 
+        val accentColor = androidx.compose.ui.graphics.Color(layout.accentColor)
+        val titleColor = androidx.compose.ui.graphics.Color(layout.titleColor)
+
         Box(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .offset(x = accentLeftDp, y = accentTopDp)
-                    .width(accentWidthDp)
-                    .height(accentHeightDp)
-                    .background(androidx.compose.ui.graphics.Color(0xFFFFC107))
-            )
+            val accentWidthDp = (layout.accentBounds.width() * scale).dp
+            val accentHeightDp = (layout.accentBounds.height() * scale).dp
+            val accentLeftDp = (layout.accentBounds.left * scale).dp
+            val accentTopDp = (layout.accentBounds.top * scale).dp
+
+            when (layout.style) {
+                TextCardStyle.SIGNAL, TextCardStyle.JOURNAL -> {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = accentLeftDp, y = accentTopDp)
+                            .width(accentWidthDp)
+                            .height(accentHeightDp)
+                            .background(accentColor)
+                    )
+                }
+                TextCardStyle.TERMINAL -> {
+                    // Border panel around prompt and title
+                    Box(
+                        modifier = Modifier
+                            .offset(x = accentLeftDp, y = accentTopDp)
+                            .width(accentWidthDp)
+                            .height(accentHeightDp)
+                            .border(1.dp, accentColor)
+                    )
+                }
+            }
+
+            if (layout.promptMarkerText != null && layout.promptMarkerBounds != null) {
+                val markerLeftDp = (layout.promptMarkerBounds.left * scale).dp
+                val markerTopDp = (layout.promptMarkerBounds.top * scale).dp
+                Text(
+                    text = layout.promptMarkerText,
+                    color = titleColor,
+                    fontSize = titleFontSizeSp,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = titleFontSizeSp * 1.15f,
+                    modifier = Modifier.offset(x = markerLeftDp, y = markerTopDp)
+                )
+            }
+
             Text(
                 text = layout.formattedTitle,
-                color = androidx.compose.ui.graphics.Color.White,
+                color = titleColor,
                 fontSize = titleFontSizeSp,
+                fontFamily = when (layout.fontFamily) {
+                    FontFamily.SANS_SERIF -> androidx.compose.ui.text.font.FontFamily.SansSerif
+                    FontFamily.SERIF -> androidx.compose.ui.text.font.FontFamily.Serif
+                    FontFamily.MONOSPACE -> androidx.compose.ui.text.font.FontFamily.Monospace
+                },
                 fontWeight = FontWeight.Bold,
                 lineHeight = titleFontSizeSp * 1.15f,
                 modifier = Modifier.offset(x = titleLeftDp, y = titleTopDp)

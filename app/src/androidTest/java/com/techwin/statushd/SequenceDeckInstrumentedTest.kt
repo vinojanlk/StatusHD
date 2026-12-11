@@ -1138,7 +1138,7 @@ class SequenceDeckInstrumentedTest {
             }
 
             // Save new Text Card via ViewModel state
-            deckViewModel.saveTextCard(null, "TEST SIGNAL TITLE")
+            deckViewModel.saveTextCard(null, "TEST SIGNAL TITLE", com.techwin.statushd.feature.sequence.TextCardStyle.SIGNAL)
             waitUntil(15_000L) { deckViewModel.uiState.value.mode == SequenceDeckMode.BOARD }
             assertEquals(3, deckViewModel.uiState.value.items.size)
             assertEquals(1, deckViewModel.uiState.value.textCardCount)
@@ -1164,7 +1164,7 @@ class SequenceDeckInstrumentedTest {
             deckViewModel.startEditTextCard(cardId)
             waitUntil(15_000L) { deckViewModel.uiState.value.mode == SequenceDeckMode.EDIT_TEXT_CARD }
 
-            deckViewModel.saveTextCard(cardId, "UPDATED SIGNAL TITLE")
+            deckViewModel.saveTextCard(cardId, "UPDATED SIGNAL TITLE", com.techwin.statushd.feature.sequence.TextCardStyle.SIGNAL)
             waitUntil(15_000L) { deckViewModel.uiState.value.mode == SequenceDeckMode.BOARD }
 
             waitUntil(15_000L) {
@@ -1220,6 +1220,91 @@ class SequenceDeckInstrumentedTest {
             // Verify Recent Creations history was not modified by Text Card share
             val history = repository.creations.first()
             assertEquals("Recent Creations history must be unchanged by Text Card", 4, history.size)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test
+    fun test07_journalAndTerminalStylesUIAddEditPreviewShare(): Unit = runBlocking {
+        val seeded = seedFour()
+        val recentViewModel = RecentCreationsViewModel(context.applicationContext as Application, repository)
+        val deckViewModel = SequenceDeckViewModel()
+        val intents = mutableListOf<Intent>()
+        val scenario = ActivityScenario.launch(ComponentActivity::class.java)
+        try {
+            scenario.onActivity { activity -> hostScreen(activity, recentViewModel, deckViewModel, intents) }
+            selectAllAndOpenDeck(scenario, recentViewModel, deckViewModel, includeVideos = false)
+
+            // Add Journal Card
+            tapText(scenario, "Add Text Card")
+            waitUntil(15_000L) { deckViewModel.uiState.value.mode == SequenceDeckMode.EDIT_TEXT_CARD }
+
+            tapText(scenario, "Journal style")
+
+            deckViewModel.saveTextCard(null, "Morning Light", com.techwin.statushd.feature.sequence.TextCardStyle.JOURNAL)
+            waitUntil(15_000L) { deckViewModel.uiState.value.mode == SequenceDeckMode.BOARD }
+
+            // Verify Journal row in Deck
+            waitUntil(15_000L) {
+                var ready = false
+                scenario.onActivity { activity ->
+                    val texts = findAllComposeTexts(activity)
+                    ready = "Morning Light" in texts && "Journal · Portrait · 5 sec" in texts
+                }
+                ready
+            }
+
+            // Edit Journal card to Terminal style
+            val journalCardId = deckViewModel.uiState.value.items.last().id
+            deckViewModel.startEditTextCard(journalCardId)
+            waitUntil(15_000L) { deckViewModel.uiState.value.mode == SequenceDeckMode.EDIT_TEXT_CARD }
+
+            tapText(scenario, "Terminal style")
+            deckViewModel.saveTextCard(journalCardId, "Build Complete", com.techwin.statushd.feature.sequence.TextCardStyle.TERMINAL)
+            waitUntil(15_000L) { deckViewModel.uiState.value.mode == SequenceDeckMode.BOARD }
+
+            // Verify Terminal row in Deck
+            waitUntil(15_000L) {
+                var ready = false
+                scenario.onActivity { activity ->
+                    val texts = findAllComposeTexts(activity)
+                    ready = "Build Complete" in texts && "Terminal · Portrait · 5 sec" in texts
+                }
+                ready
+            }
+
+            // Sequence Preview for Terminal Card
+            deckViewModel.startPreview(journalCardId)
+            waitUntil(15_000L) { deckViewModel.uiState.value.mode == SequenceDeckMode.PREVIEW }
+            waitUntil(15_000L) {
+                var shown = false
+                scenario.onActivity { activity ->
+                    val texts = findAllComposeTexts(activity)
+                    shown = "Build Complete" in texts && "> " in texts
+                }
+                shown
+            }
+            deckViewModel.exitPreview()
+            waitUntil(15_000L) { deckViewModel.uiState.value.mode == SequenceDeckMode.BOARD }
+
+            // Guided Share Terminal Card
+            deckViewModel.startGuidedShare()
+            waitUntil(15_000L) { deckViewModel.uiState.value.mode == SequenceDeckMode.GUIDED_SHARE }
+            val cardIndex = deckViewModel.uiState.value.items.indexOfFirst { it.id == journalCardId }
+            while (deckViewModel.uiState.value.guidedShareIndex != cardIndex && deckViewModel.uiState.value.guidedShareIndex < cardIndex) {
+                deckViewModel.skipCurrentItem()
+            }
+
+            tapDesc(scenario, "Share")
+            waitUntil(20_000L) { intents.isNotEmpty() }
+            val chooser = intents.removeAt(0)
+            val sendIntent = IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_INTENT, Intent::class.java)
+            assertNotNull(sendIntent)
+            assertEquals("image/jpeg", sendIntent!!.type)
+
+            // Verify Recent Creations remains untouched
+            assertEquals(4, repository.creations.first().size)
         } finally {
             scenario.close()
         }

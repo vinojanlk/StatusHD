@@ -254,7 +254,7 @@ class SequenceDeckViewModel : ViewModel() {
         }
     }
 
-    fun saveTextCard(id: String?, title: String): Boolean {
+    fun saveTextCard(id: String?, title: String, style: TextCardStyle): Boolean {
         val result = TextCardPolicy.validateTitle(title)
         if (result !is TextCardValidationResult.Valid) return false
 
@@ -275,7 +275,8 @@ class SequenceDeckViewModel : ViewModel() {
                 val newItem = SequenceTextCardItem(
                     id = UUID.randomUUID().toString(),
                     ordinal = 0,
-                    title = newTitle
+                    title = newTitle,
+                    style = style
                 )
                 val mut = state.items.toMutableList()
                 mut.add(newItem)
@@ -290,7 +291,7 @@ class SequenceDeckViewModel : ViewModel() {
                 val idx = mut.indexOfFirst { it.id == id }
                 if (idx != -1) {
                     val existing = mut[idx] as SequenceTextCardItem
-                    mut[idx] = existing.copy(title = newTitle)
+                    mut[idx] = existing.copy(title = newTitle, style = style)
                 }
                 state.copy(
                     items = mut.recalculateOrdinals(),

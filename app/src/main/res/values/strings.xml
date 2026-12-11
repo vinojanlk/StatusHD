@@ -127,11 +127,26 @@
     <string name="sequence_text_card_keep_editing">Keep editing</string>
     <string name="sequence_text_card_discard">Discard</string>
     <string name="sequence_text_card_signal_style">Signal style</string>
+    <string name="sequence_text_card_journal_style">Journal style</string>
+    <string name="sequence_text_card_terminal_style">Terminal style</string>
     <string name="sequence_text_card_portrait">Portrait</string>
     <string name="sequence_text_card_duration">5 seconds</string>
     <string name="sequence_text_card_duration_note">The 5-second duration is used for Sequence Deck preview planning. Receiving apps may display the image differently.</string>
     <string name="sequence_text_card_render_failed">This Text Card could not be prepared for sharing.</string>
     <string name="sequence_text_card_try_again">Try again</string>
+
+    <string name="sequence_text_card_preview_desc_signal">Text Card preview. Signal style. Portrait. Title: %1$s. Preview duration 5 seconds.</string>
+    <string name="sequence_text_card_row_desc_signal">Item %1$d of %2$d. Text Card. Signal style. Portrait. Preview duration 5 seconds.</string>
+    <string name="sequence_text_card_subtitle_signal">Signal · Portrait · 5 sec</string>
+
+    <string name="sequence_text_card_preview_desc_journal">Text Card preview. Journal style. Portrait. Title: %1$s. Preview duration 5 seconds.</string>
+    <string name="sequence_text_card_row_desc_journal">Item %1$d of %2$d. Text Card. Journal style. Portrait. Preview duration 5 seconds.</string>
+    <string name="sequence_text_card_subtitle_journal">Journal · Portrait · 5 sec</string>
+
+    <string name="sequence_text_card_preview_desc_terminal">Text Card preview. Terminal style. Portrait. Title: %1$s. Preview duration 5 seconds.</string>
+    <string name="sequence_text_card_row_desc_terminal">Item %1$d of %2$d. Text Card. Terminal style. Portrait. Preview duration 5 seconds.</string>
+    <string name="sequence_text_card_subtitle_terminal">Terminal · Portrait · 5 sec</string>
+
     <string name="sequence_text_card_preview_desc">Text Card preview. Signal style. Portrait. Title: %1$s. Preview duration 5 seconds.</string>
     <string name="sequence_text_card_row_desc">Item %1$d of %2$d. Text Card. Signal style. Portrait. Preview duration 5 seconds.</string>
     <string name="sequence_text_card_label">Text Card</string>
