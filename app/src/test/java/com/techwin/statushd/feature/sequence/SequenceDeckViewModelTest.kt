@@ -553,14 +553,14 @@ class SequenceDeckViewModelTest {
     @Test
     fun `saveTextCard adds cards up to 10 limit`() {
         repeat(10) { i ->
-            val added = viewModel.saveTextCard(null, "Card $i")
+            val added = viewModel.saveTextCard(null, "Card $i", TextCardStyle.SIGNAL)
             assertTrue("Card $i should be added", added)
         }
         assertEquals(10, viewModel.uiState.value.textCardCount)
         assertEquals(10, viewModel.uiState.value.items.size)
 
         // 11th text card is rejected by limit
-        val added11th = viewModel.saveTextCard(null, "Card 11")
+        val added11th = viewModel.saveTextCard(null, "Card 11", TextCardStyle.SIGNAL)
         assertFalse("11th card should be rejected", added11th)
         assertEquals(10, viewModel.uiState.value.textCardCount)
     }
@@ -571,7 +571,7 @@ class SequenceDeckViewModelTest {
         viewModel.initialize(List(20) { creation("M_$it") })
         assertEquals(20, viewModel.uiState.value.items.size)
 
-        val added = viewModel.saveTextCard(null, "Over Capacity")
+        val added = viewModel.saveTextCard(null, "Over Capacity", TextCardStyle.SIGNAL)
         assertFalse("Should not add card when deck is full at 20 items", added)
         assertEquals(20, viewModel.uiState.value.items.size)
     }
@@ -579,11 +579,11 @@ class SequenceDeckViewModelTest {
     // 41. Edit Text Card
     @Test
     fun `saveTextCard updates title for existing card`() {
-        viewModel.saveTextCard(null, "Original Title")
+        viewModel.saveTextCard(null, "Original Title", TextCardStyle.SIGNAL)
         val card = viewModel.uiState.value.items.first() as SequenceTextCardItem
         assertEquals("Original Title", card.title)
 
-        val edited = viewModel.saveTextCard(card.id, "Updated Title")
+        val edited = viewModel.saveTextCard(card.id, "Updated Title", TextCardStyle.SIGNAL)
         assertTrue(edited)
         val updatedCard = viewModel.uiState.value.items.first() as SequenceTextCardItem
         assertEquals(card.id, updatedCard.id)
@@ -594,7 +594,7 @@ class SequenceDeckViewModelTest {
     @Test
     fun `mixed reordering correctly repositions text cards and media items`() {
         viewModel.initialize(listOf(creation("Media1")))
-        viewModel.saveTextCard(null, "Text Card 1")
+        viewModel.saveTextCard(null, "Text Card 1", TextCardStyle.SIGNAL)
         val cardId = viewModel.uiState.value.items[1].id
 
         viewModel.moveEarlier(cardId)
@@ -608,7 +608,36 @@ class SequenceDeckViewModelTest {
     @Test
     fun `total duration adds 5000ms for each text card`() {
         viewModel.initialize(listOf(creation("Photo1"))) // 3000ms default
-        viewModel.saveTextCard(null, "Card 1") // 5000ms
+        viewModel.saveTextCard(null, "Card 1", TextCardStyle.SIGNAL) // 5000ms
         assertEquals(8000L, viewModel.uiState.value.totalDurationMs)
+    }
+
+    // 44. Style switch preserves ID, ordinal, title, and URI-free contract
+    @Test
+    fun `style switch preserves card ID, ordinal, title, and remains URI-free`() {
+        viewModel.saveTextCard(null, "Mixed Casing Title", TextCardStyle.SIGNAL)
+        val initialCard = viewModel.uiState.value.items.first() as SequenceTextCardItem
+        val initialId = initialCard.id
+        val initialOrdinal = initialCard.ordinal
+
+        // Switch to JOURNAL
+        viewModel.saveTextCard(initialId, "Mixed Casing Title", TextCardStyle.JOURNAL)
+        val journalCard = viewModel.uiState.value.items.first() as SequenceTextCardItem
+        assertEquals(initialId, journalCard.id)
+        assertEquals(initialOrdinal, journalCard.ordinal)
+        assertEquals("Mixed Casing Title", journalCard.title)
+        assertEquals(TextCardStyle.JOURNAL, journalCard.style)
+
+        // Switch to TERMINAL
+        viewModel.saveTextCard(initialId, "Mixed Casing Title", TextCardStyle.TERMINAL)
+        val terminalCard = viewModel.uiState.value.items.first() as SequenceTextCardItem
+        assertEquals(initialId, terminalCard.id)
+        assertEquals(initialOrdinal, terminalCard.ordinal)
+        assertEquals("Mixed Casing Title", terminalCard.title)
+        assertEquals(TextCardStyle.TERMINAL, terminalCard.style)
+
+        // Verify state object remains URI-free
+        assertFalse(terminalCard.toString().contains("content://"))
+        assertFalse(terminalCard.toString().contains("/storage/"))
     }
 }

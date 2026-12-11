@@ -41,7 +41,7 @@ data class SequenceMediaItem(
     val creationId: String get() = id
 }
 
-enum class TextCardStyle { SIGNAL }
+enum class TextCardStyle { SIGNAL, JOURNAL, TERMINAL }
 enum class TextCardAspectRatio { PORTRAIT }
 
 data class SequenceTextCardItem(
