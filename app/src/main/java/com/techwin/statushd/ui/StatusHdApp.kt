@@ -55,7 +55,6 @@ import com.techwin.statushd.PhotoViewModel
 import com.techwin.statushd.VideoViewModel
 import com.techwin.statushd.feature.recent.RecentCreationsViewModel
 import com.techwin.statushd.feature.status.SavedStatusViewModel
-import com.techwin.statushd.ui.components.FlowDeckPolicy
 import com.techwin.statushd.ui.components.FlowNavigationBar
 import com.techwin.statushd.ui.components.ThemeModeOrb
 import com.techwin.statushd.ui.components.VinojanSignaturePlate
@@ -93,15 +92,10 @@ fun StatusHdApp(
     val currentThemeMode by appearanceViewModel.themeMode.collectAsStateWithLifecycle()
     val videoUiState by videoViewModel.uiState.collectAsStateWithLifecycle()
     val batchSnapshot by batchPhotoViewModel.snapshot.collectAsStateWithLifecycle()
-    val allCreations by recentCreationsViewModel.creations.collectAsStateWithLifecycle()
 
     val isVideoProcessing = videoUiState.isProcessing
     val isBatchRunningOrStopping = isBatchActive &&
         (batchSnapshot?.state == BatchState.Running || batchSnapshot?.state == BatchState.Stopping)
-
-    val ribbonItems = remember(allCreations) {
-        FlowDeckPolicy.selectRecentRibbonItems(allCreations)
-    }
 
     LaunchedEffect(Unit) {
         recentCreationsViewModel.reconcileAvailability()
@@ -226,9 +220,7 @@ fun StatusHdApp(
                 when (selectedTab) {
                     0 -> VideoScreenContent(
                         viewModel = videoViewModel,
-                        paddingValues = paddingValues,
-                        recentRibbonItems = ribbonItems,
-                        onOpenRecentCreations = { showRecentCreations = true }
+                        paddingValues = paddingValues
                     )
                     1 -> if (isBatchActive) {
                         BatchPhotoScreenContent(
@@ -250,9 +242,7 @@ fun StatusHdApp(
                                 } else {
                                     Toast.makeText(context, "Select 2 to 10 photos for a batch.", Toast.LENGTH_LONG).show()
                                 }
-                            },
-                            recentRibbonItems = ribbonItems,
-                            onOpenRecentCreations = { showRecentCreations = true }
+                            }
                         )
                     }
                     2 -> SavedStatusScreenContent(

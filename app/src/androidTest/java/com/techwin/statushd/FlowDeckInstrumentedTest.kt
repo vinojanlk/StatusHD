@@ -286,7 +286,7 @@ class FlowDeckInstrumentedTest {
     }
 
     @Test
-    fun test07_recentRibbon_hiddenWhenNoCreationsExist(): Unit = runBlocking<Unit> {
+    fun test07_preparationScreens_hideRecentRibbonWhenNoCreationsExist(): Unit = runBlocking<Unit> {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             waitUntil(10_000L) {
@@ -311,11 +311,10 @@ class FlowDeckInstrumentedTest {
     }
 
     @Test
-    fun test08_recentRibbon_showsUpToThreeAvailableCreationsAndExcludesMissing(): Unit = runBlocking<Unit> {
+    fun test08_preparationScreens_omitRecentRibbonAndCompactCardsWhenHistoryExists(): Unit = runBlocking<Unit> {
         val uri1 = fixtures.seedAsset("landscape_4000x3000.jpg")
         val uri2 = fixtures.seedAsset("portrait_2400x3200.jpg")
         val uri3 = fixtures.seedAsset("small_500x500.jpg")
-        val uri4 = fixtures.seedAsset("landscape_4000x3000.jpg")
 
         val now = System.currentTimeMillis()
         recentRepository.recordAllIfAbsent(
@@ -338,30 +337,13 @@ class FlowDeckInstrumentedTest {
                     availability = RecentCreationAvailability.AVAILABLE
                 ),
                 RecentCreation(
-                    id = "missing_uri",
-                    outputUri = "content://media/external/images/media/999999999",
-                    mediaType = RecentCreationMediaType.PHOTO,
-                    origin = RecentCreationOrigin.SINGLE_PHOTO,
-                    outputMode = "STATUS_HD",
-                    mimeType = "image/jpeg",
-                    displayName = "Should_Not_Show_Missing.jpg",
-                    sizeBytes = 100_000L,
-                    width = 800,
-                    height = 800,
-                    durationMs = null,
-                    videoPartIndex = null,
-                    videoPartCount = null,
-                    createdAtEpochMs = now + 5000,
-                    availability = RecentCreationAvailability.AVAILABLE
-                ),
-                RecentCreation(
                     id = "avail_2",
                     outputUri = uri2.toString(),
                     mediaType = RecentCreationMediaType.VIDEO,
                     origin = RecentCreationOrigin.VIDEO,
                     outputMode = "FULL_HD",
                     mimeType = "video/mp4",
-                    displayName = "content://storage/emulated/0/unsafe_clip.mp4",
+                    displayName = "Ribbon_Video_Two.mp4",
                     sizeBytes = 900_000L,
                     width = 1080,
                     height = 1920,
@@ -387,23 +369,6 @@ class FlowDeckInstrumentedTest {
                     videoPartCount = null,
                     createdAtEpochMs = now + 2000,
                     availability = RecentCreationAvailability.AVAILABLE
-                ),
-                RecentCreation(
-                    id = "avail_4",
-                    outputUri = uri4.toString(),
-                    mediaType = RecentCreationMediaType.PHOTO,
-                    origin = RecentCreationOrigin.SINGLE_PHOTO,
-                    outputMode = "STATUS_HD",
-                    mimeType = "image/jpeg",
-                    displayName = "Ribbon_Photo_Fourth_Capped.jpg",
-                    sizeBytes = 200_000L,
-                    width = 1080,
-                    height = 1080,
-                    durationMs = null,
-                    videoPartIndex = null,
-                    videoPartCount = null,
-                    createdAtEpochMs = now + 1000,
-                    availability = RecentCreationAvailability.AVAILABLE
                 )
             )
         )
@@ -415,41 +380,39 @@ class FlowDeckInstrumentedTest {
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
                     val descs = findAllContentDescriptions(activity)
-                    ok = "Recent" in texts &&
-                        "See all" in texts &&
-                        "Ribbon_Photo_One.jpg" in texts &&
-                        "Prepared video" in texts &&
-                        "Should_Not_Show_Missing.jpg" !in texts &&
-                        "Ribbon_Photo_Fourth_Capped.jpg" !in texts &&
-                        descs.any { it.startsWith("Photo: Ribbon_Photo_One.jpg") } &&
-                        descs.any { it.startsWith("Video: Prepared video") } &&
-                        texts.none { it.contains("content://") || it.contains("/emulated/") }
+                    ok = "Make every frame count" in texts &&
+                        "Recent" !in texts &&
+                        "See all" !in texts &&
+                        "Ribbon_Photo_One.jpg" !in texts &&
+                        "Ribbon_Video_Two.mp4" !in texts &&
+                        "Ribbon_Photo_Three.jpg" !in texts &&
+                        descs.none { it.startsWith("Photo: ") || it.startsWith("Video: ") }
                 }
                 ok
             }
 
-            waitUntil(5_000L) {
-                var scrolled = false
-                scenario.onActivity { activity ->
-                    val horizontalRibbon = collectAllSemanticsNodes(activity).firstOrNull { node ->
-                        node.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange) != null
-                    }
-                    scrolled = horizontalRibbon?.config?.getOrNull(SemanticsActions.ScrollToIndex)?.action?.invoke(2) == true ||
-                        horizontalRibbon?.config?.getOrNull(SemanticsActions.ScrollBy)?.action?.invoke(800f, 0f) == true
-                }
-                scrolled
-            }
+            clickTabAndWaitForText(scenario, "Photo", "Sharper photos, lighter files")
+            scenario.onActivity { activity ->
+                val texts = findAllComposeTexts(activity)
+                val descs = findAllContentDescriptions(activity)
+                assertFalse("Recent" in texts)
+                assertFalse("See all" in texts)
+                assertFalse("Ribbon_Photo_One.jpg" in texts)
+                assertFalse("Ribbon_Video_Two.mp4" in texts)
+                assertFalse("Ribbon_Photo_Three.jpg" in texts)
+                assertTrue(descs.none { it.startsWith("Photo: ") || it.startsWith("Video: ") })
+                assertTrue("Choose multiple photos" in texts)
+                assertTrue("Status HD" in texts)
+                assertTrue("Smaller File" in texts)
 
-            waitUntil(5_000L) {
-                var thirdVisible = false
-                scenario.onActivity { activity ->
-                    val texts = findAllComposeTexts(activity)
-                    thirdVisible = "Ribbon_Photo_Three.jpg" in texts &&
-                        "Should_Not_Show_Missing.jpg" !in texts &&
-                        "Ribbon_Photo_Fourth_Capped.jpg" !in texts &&
-                        texts.none { it.contains("content://") || it.contains("/emulated/") }
-                }
-                thirdVisible
+                val headerBounds = findComposeNodeBoundsInWindow(activity, "Sharper photos, lighter files")!!
+                val privacyBounds = findComposeNodeBoundsInWindow(activity, "Personal metadata is not copied")!!
+                val batchBounds = findComposeNodeBoundsInWindow(activity, "Choose multiple photos")!!
+                val modeBounds = findComposeNodeBoundsInWindow(activity, "Choose your output")!!
+                assertTrue(headerBounds.bottom < privacyBounds.top)
+                assertTrue(privacyBounds.bottom <= batchBounds.top)
+                assertTrue(batchBounds.bottom <= modeBounds.top)
+                assertTrue(batchBounds.height() > 0 && modeBounds.height() > 0)
             }
         } finally {
             scenario.close()
@@ -457,7 +420,7 @@ class FlowDeckInstrumentedTest {
     }
 
     @Test
-    fun test09_recentRibbon_tapSeeAllOpensRecentCreationsScreen(): Unit = runBlocking<Unit> {
+    fun test09_savedDestinationAndHistoryButton_preserveAndOpenRecentCreations(): Unit = runBlocking<Unit> {
         val uri1 = fixtures.seedAsset("landscape_4000x3000.jpg")
         recentRepository.recordAllIfAbsent(
             listOf(
@@ -483,12 +446,12 @@ class FlowDeckInstrumentedTest {
 
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            clickTabAndWaitForText(scenario, "Saved", "Connect your status folder")
+
             waitUntil(10_000L) {
                 var clicked = false
                 scenario.onActivity { activity ->
-                    if ("See all" in findAllComposeTexts(activity)) {
-                        clicked = clickComposeNodeWithText(activity, "See all")
-                    }
+                    clicked = clickComposeNodeByContentDescription(activity, "Recent creations")
                 }
                 clicked
             }
@@ -501,6 +464,7 @@ class FlowDeckInstrumentedTest {
                 }
                 onRecent
             }
+            assertEquals(1, recentRepository.creations.first().size)
         } finally {
             scenario.close()
         }

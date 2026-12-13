@@ -331,21 +331,32 @@ class VideoPartSetInstrumentedTest {
                         "Part 1 of 1" in texts &&
                         texts.any { expectedDuration in it && expectedSize in it } &&
                         "Open" in texts &&
-                        "Share" in texts &&
-                        "Share prepared video" in texts &&
+                        texts.count { it == "Share" } == 1 &&
+                        "Share prepared video" !in texts &&
+                        texts.none { it.startsWith("Share all") } &&
+                        findNodesWithContentDescription(activity, "Open prepared video, part 1").size == 1 &&
+                        findNodesWithContentDescription(activity, "Share prepared video, part 1").size == 1 &&
+                        findNodesWithContentDescription(activity, "Share privacy-safe copy of part 1").size == 1 &&
+                        findNodesWithContentDescription(activity, "Share 1 prepared video").isEmpty() &&
                         "Prepare another video" in texts
                 }
                 ok
             }
 
-            // Verify zero raw URIs/paths/provider/package names in UI or semantics
+            // Verify zero raw URIs/paths/provider/package names in UI or semantics and collapsed action spacing
             scenario.onActivity { activity ->
                 assertNoSensitiveTextOrSemantics(activity)
+                val density = activity.resources.displayMetrics.density
+                val shareBtn = findClickableByContentDescription(activity, "Share prepared video, part 1")!!
+                val prepAnotherBounds = findNodeBoundsByText(activity, "Prepare another video")!!
+                assertTrue(shareBtn.boundsInWindow.bottom < prepAnotherBounds.top)
+                val gapDp = (prepAnotherBounds.top - shareBtn.boundsInWindow.bottom) / density
+                assertTrue("Expected compact spacing without duplicate button gap, got $gapDp dp", gapDp in 16f..72f)
             }
 
             // Verify Open uses ACTION_VIEW with part1 URI and read-only grant inside Chooser
             scenario.onActivity { activity ->
-                assertTrue(clickNodeByContentDescription(activity, "Open Part 1"))
+                assertTrue(clickNodeByContentDescription(activity, "Open prepared video, part 1"))
             }
             waitUntil(5_000L) { launchedIntents.size == 1 }
             val openChooser = launchedIntents[0]
@@ -363,7 +374,7 @@ class VideoPartSetInstrumentedTest {
             // Returning preserves result; test individual Share uses ACTION_SEND
             scenario.onActivity { activity ->
                 assertTrue("Result must remain after Open chooser", "Video ready" in findAllComposeTexts(activity))
-                assertTrue(clickNodeByContentDescription(activity, "Share Part 1"))
+                assertTrue(clickNodeByContentDescription(activity, "Share prepared video, part 1"))
             }
             waitUntil(5_000L) { launchedIntents.size == 2 }
             val shareChooser = launchedIntents[1]
@@ -432,7 +443,16 @@ class VideoPartSetInstrumentedTest {
                         "Part 1 of 3" in texts &&
                         "Part 2 of 3" in texts &&
                         "Part 3 of 3" in texts &&
-                        "Share all 3 parts" in texts
+                        texts.count { it == "Share" } == 3 &&
+                        texts.count { it.startsWith("Share all") } == 1 &&
+                        "Share all 3 parts" in texts &&
+                        findNodesWithContentDescription(activity, "Share prepared video, part 1").size == 1 &&
+                        findNodesWithContentDescription(activity, "Share prepared video, part 2").size == 1 &&
+                        findNodesWithContentDescription(activity, "Share prepared video, part 3").size == 1 &&
+                        findNodesWithContentDescription(activity, "Share privacy-safe copy of part 1").size == 1 &&
+                        findNodesWithContentDescription(activity, "Share privacy-safe copy of part 2").size == 1 &&
+                        findNodesWithContentDescription(activity, "Share privacy-safe copy of part 3").size == 1 &&
+                        findNodesWithContentDescription(activity, "Share all 3 available parts").size == 1
                 }
                 ok
             }
@@ -500,17 +520,38 @@ class VideoPartSetInstrumentedTest {
                     val texts = findAllComposeTexts(activity)
                     ok = "Part 2 is no longer available" in texts &&
                         "Share all 2 parts" in texts &&
-                        findNodesWithContentDescription(activity, "Open Part 2").isEmpty() &&
-                        findNodesWithContentDescription(activity, "Share Part 2").isEmpty()
+                        findNodesWithContentDescription(activity, "Share all 2 available parts").size == 1 &&
+                        findNodesWithContentDescription(activity, "Open prepared video, part 2").isEmpty() &&
+                        findNodesWithContentDescription(activity, "Share prepared video, part 2").isEmpty()
                 }
                 ok
             }
 
-            // Delete remaining 2 parts -> zero available hides Share all and prevents chooser launch
-            assertEquals(1, context.contentResolver.delete(pC, null, null))
+            // Delete Part 3 (pB) so only 1 available part remains -> aggregate Share hides, row Share remains
             assertEquals(1, context.contentResolver.delete(pB, null, null))
-            trackedVideoUris.remove(pC)
             trackedVideoUris.remove(pB)
+            scenario.onActivity { activity ->
+                assertTrue(clickComposeNodeWithText(activity, "Share all 2 parts"))
+            }
+            waitUntil(10_000L) {
+                launchedIntents.size == 3 &&
+                    (viewModel.videoPartSetState.value as? VideoPartSetUiState.Ready)?.partSet?.availableParts == 1
+            }
+            waitUntil(10_000L) {
+                var ok = false
+                scenario.onActivity { activity ->
+                    val texts = findAllComposeTexts(activity)
+                    ok = "Part 3 is no longer available" in texts &&
+                        texts.none { it.startsWith("Share all") || it == "Share prepared video" } &&
+                        findNodesWithContentDescription(activity, "Share prepared video, part 1").size == 1 &&
+                        findNodesWithContentDescription(activity, "Share privacy-safe copy of part 1").size == 1
+                }
+                ok
+            }
+
+            // Delete remaining part -> zero available hides Share all and prevents chooser launch
+            assertEquals(1, context.contentResolver.delete(pC, null, null))
+            trackedVideoUris.remove(pC)
 
             val notices = mutableListOf<String>()
             val intentsBeforeZero = launchedIntents.size
@@ -574,9 +615,13 @@ class VideoPartSetInstrumentedTest {
                         "00:00" !in texts &&
                         texts.none { it.contains("0 B") } &&
                         "Part 2 of 2. Unavailable." in descs &&
-                        findNodesWithContentDescription(activity, "Open Part 2").isEmpty() &&
-                        findNodesWithContentDescription(activity, "Share Part 2").isEmpty() &&
-                        "Share prepared video" in texts
+                        findNodesWithContentDescription(activity, "Open prepared video, part 2").isEmpty() &&
+                        findNodesWithContentDescription(activity, "Share prepared video, part 2").isEmpty() &&
+                        findNodesWithContentDescription(activity, "Share privacy-safe copy of part 2").isEmpty() &&
+                        findNodesWithContentDescription(activity, "Share prepared video, part 1").size == 1 &&
+                        findNodesWithContentDescription(activity, "Share privacy-safe copy of part 1").size == 1 &&
+                        "Share prepared video" !in texts &&
+                        texts.none { it.startsWith("Share all") }
                 }
                 ok
             }
@@ -803,10 +848,60 @@ class VideoPartSetInstrumentedTest {
                     assertTrue(part2.bottom <= shareAll.top)
                     assertTrue(shareAll.bottom <= prepAnother.top)
 
-                    val openBtn = findClickableByContentDescription(activity, "Open Part 1")!!
-                    val shareBtn = findClickableByContentDescription(activity, "Share Part 1")!!
+                    val openBtn = findClickableByContentDescription(activity, "Open prepared video, part 1")!!
+                    val shareBtn = findClickableByContentDescription(activity, "Share prepared video, part 1")!!
+                    val privacyBtn = findClickableByContentDescription(activity, "Share privacy-safe copy of part 1")!!
                     assertTrue((openBtn.boundsInWindow.height / densityPx) >= 47.5f)
                     assertTrue((shareBtn.boundsInWindow.height / densityPx) >= 47.5f)
+                    assertTrue((privacyBtn.boundsInWindow.height / densityPx) >= 47.5f)
+                    assertTrue((privacyBtn.boundsInWindow.width / densityPx) >= 47.5f)
+                }
+            } finally {
+                scenario.close()
+            }
+        }
+
+        // Single-part result in Dark + fontScale 1.3 + portrait/landscape has no duplicate Share, no clipping, and collapsed spacing
+        for (isLandscape in listOf(false, true)) {
+            val scheduler = FakeVideoWorkScheduler()
+            val viewModel = createTestVideoViewModel(scheduler)
+            scheduler.emitSucceeded(listOf(p1.toString()))
+            val scenario = ActivityScenario.launch(ComponentActivity::class.java)
+            try {
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        val baseDensity = LocalDensity.current
+                        val config = Configuration(LocalConfiguration.current).apply {
+                            orientation = if (isLandscape) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT
+                        }
+                        CompositionLocalProvider(
+                            LocalDensity provides Density(baseDensity.density, fontScale = 1.3f),
+                            LocalConfiguration provides config
+                        ) {
+                            StatusHDTheme(darkTheme = true) {
+                                val width = if (isLandscape) 680.dp else 360.dp
+                                val height = if (isLandscape) 320.dp else 640.dp
+                                Box(modifier = Modifier.size(width, height).background(MaterialTheme.colorScheme.background)) {
+                                    VideoScreenContent(viewModel = viewModel, paddingValues = PaddingValues(0.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+                waitUntil(10_000L) {
+                    var ok = false
+                    scenario.onActivity { activity ->
+                        val texts = findAllComposeTexts(activity)
+                        val prepBounds = findNodeBoundsByText(activity, "Prepare another video")
+                        ok = "Video ready" in texts &&
+                            "Part 1 of 1" in texts &&
+                            "Share prepared video" !in texts &&
+                            texts.none { it.startsWith("Share all") } &&
+                            findNodesWithContentDescription(activity, "Share prepared video, part 1").size == 1 &&
+                            findNodesWithContentDescription(activity, "Share privacy-safe copy of part 1").size == 1 &&
+                            prepBounds != null && prepBounds.height > 0f
+                    }
+                    ok
                 }
             } finally {
                 scenario.close()

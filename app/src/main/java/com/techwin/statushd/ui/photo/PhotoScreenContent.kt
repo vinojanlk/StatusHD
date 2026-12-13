@@ -92,8 +92,6 @@ import com.techwin.statushd.ui.components.PhotoCompressionArtwork
 import com.techwin.statushd.ui.components.PrivacySafeShareHost
 import com.techwin.statushd.ui.components.PrivacyStrip
 import com.techwin.statushd.ui.components.ReadyMediaDock
-import com.techwin.statushd.ui.components.RecentCreationRibbonItem
-import com.techwin.statushd.ui.components.RecentCreationsRibbon
 import com.techwin.statushd.ui.components.StatusPrimaryButton
 import com.techwin.statushd.ui.components.StorageLowWarningBanner
 import com.techwin.statushd.ui.components.StoragePreflightDialog
@@ -104,8 +102,6 @@ fun PhotoScreenContent(
     viewModel: PhotoViewModel,
     paddingValues: PaddingValues,
     onNavigateToBatch: (List<Uri>) -> Unit,
-    recentRibbonItems: List<RecentCreationRibbonItem> = emptyList(),
-    onOpenRecentCreations: () -> Unit = {},
     privacySafeShareViewModel: PrivacySafeShareViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -221,14 +217,6 @@ fun PhotoScreenContent(
                             },
                             reducedMotion = reducedMotion
                         )
-
-                        if (recentRibbonItems.isNotEmpty()) {
-                            RecentCreationsRibbon(
-                                items = recentRibbonItems,
-                                onSeeAll = onOpenRecentCreations,
-                                onItemClick = { onOpenRecentCreations() }
-                            )
-                        }
 
                         PrivacyStrip(
                             icon = Icons.Default.Security,

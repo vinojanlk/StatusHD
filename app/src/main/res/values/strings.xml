@@ -58,12 +58,10 @@
     <string name="video_part_unavailable_label">Part %1$d is no longer available</string>
     <string name="video_part_open_label">Open</string>
     <string name="video_part_share_label">Share</string>
-    <string name="video_part_open_cd">Open Part %1$d</string>
-    <string name="video_part_share_cd">Share Part %1$d</string>
-    <string name="video_part_share_single_main">Share prepared video</string>
-    <string name="video_part_share_single_main_cd">Share 1 prepared video</string>
+    <string name="video_part_open_cd">Open prepared video, part %1$d</string>
+    <string name="video_part_share_cd">Share prepared video, part %1$d</string>
     <string name="video_part_share_all_main">Share all %1$d parts</string>
-    <string name="video_part_share_all_main_cd">Share all %1$d parts</string>
+    <string name="video_part_share_all_main_cd">Share all %1$d available parts</string>
     <string name="video_prepare_another">Prepare another video</string>
     <string name="video_part_loading_metadata">Loading prepared part details…</string>
     <string name="video_no_viewer_app">No app available to open this video</string>
@@ -75,7 +73,7 @@
     <string name="privacy_safe_share_cancel_action">Cancel</string>
     <string name="privacy_safe_share_retry_action">Try again</string>
     <string name="privacy_safe_share_preparing">Preparing privacy-safe copy…</string>
-    <string name="privacy_safe_share_part_cd">Share privacy-safe copy for Part %1$d</string>
+    <string name="privacy_safe_share_part_cd">Share privacy-safe copy of part %1$d</string>
     <string name="privacy_safe_share_no_app">No sharing app found</string>
     <string name="sequence_deck_title">Sequence Deck</string>
     <string name="sequence_deck_item_count">Item %1$d of %2$d</string>
