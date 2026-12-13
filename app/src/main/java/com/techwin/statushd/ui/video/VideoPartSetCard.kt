@@ -62,6 +62,7 @@ import com.techwin.statushd.feature.video.VideoDurationFormatter
 import com.techwin.statushd.feature.video.VideoPartAvailability
 import com.techwin.statushd.feature.video.VideoPartItem
 import com.techwin.statushd.feature.video.VideoPartSet
+import com.techwin.statushd.feature.video.VideoPartSetPolicy
 import com.techwin.statushd.ui.components.StatusPrimaryButton
 import com.techwin.statushd.ui.components.TonalBadge
 import com.techwin.statushd.ui.components.rememberFlowDeckReducedMotion
@@ -454,64 +455,71 @@ private fun VideoPartRow(
                 }
             }
 
-            if (isAvailable) {
+            val rowPolicy = VideoPartSetPolicy.rowActionPolicy(part)
+            if (rowPolicy.showOpen || rowPolicy.showShare || rowPolicy.showPrivacySafeShare) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val openCd = stringResource(R.string.video_part_open_cd, part.ordinal)
-                    FilledTonalButton(
-                        onClick = onOpen,
-                        enabled = !isShareActionPending,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .semantics { contentDescription = openCd },
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = stringResource(R.string.video_part_open_label))
+                    if (rowPolicy.showOpen) {
+                        val openCd = stringResource(R.string.video_part_open_cd, part.ordinal)
+                        FilledTonalButton(
+                            onClick = onOpen,
+                            enabled = !isShareActionPending,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .semantics { contentDescription = openCd },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.video_part_open_label))
+                        }
                     }
 
-                    val shareCd = stringResource(R.string.video_part_share_cd, part.ordinal)
-                    OutlinedButton(
-                        onClick = onShare,
-                        enabled = !isShareActionPending,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .semantics { contentDescription = shareCd },
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = stringResource(R.string.video_part_share_label))
+                    if (rowPolicy.showShare) {
+                        val shareCd = stringResource(R.string.video_part_share_cd, part.ordinal)
+                        OutlinedButton(
+                            onClick = onShare,
+                            enabled = !isShareActionPending,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .semantics { contentDescription = shareCd },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.video_part_share_label))
+                        }
                     }
 
-                    val privacySafeCd = stringResource(R.string.privacy_safe_share_part_cd, part.ordinal)
-                    OutlinedIconButton(
-                        onClick = onSharePrivacySafeCopy,
-                        enabled = !isShareActionPending,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .semantics { contentDescription = privacySafeCd },
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Security,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    if (rowPolicy.showPrivacySafeShare) {
+                        val privacySafeCd = stringResource(R.string.privacy_safe_share_part_cd, part.ordinal)
+                        OutlinedIconButton(
+                            onClick = onSharePrivacySafeCopy,
+                            enabled = !isShareActionPending,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .semantics { contentDescription = privacySafeCd },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Security,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -526,21 +534,20 @@ private fun VideoPartSetActions(
     onShareAll: () -> Unit,
     onPrepareAnother: () -> Unit
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        if (partSet.availableParts > 0) {
-            val buttonText = if (partSet.availableParts == 1) {
-                stringResource(R.string.video_part_share_single_main)
-            } else {
-                stringResource(R.string.video_part_share_all_main, partSet.availableParts)
-            }
-            val buttonCd = if (partSet.availableParts == 1) {
-                stringResource(R.string.video_part_share_single_main_cd)
-            } else {
-                stringResource(R.string.video_part_share_all_main_cd, partSet.availableParts)
-            }
+    val actionPolicy = VideoPartSetPolicy.uiActionPolicy(partSet)
+    if (actionPolicy.showAggregateShare) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            val buttonText = stringResource(
+                R.string.video_part_share_all_main,
+                actionPolicy.aggregateSharePartCount
+            )
+            val buttonCd = stringResource(
+                R.string.video_part_share_all_main_cd,
+                actionPolicy.aggregateSharePartCount
+            )
 
             StatusPrimaryButton(
                 text = buttonText,
@@ -549,8 +556,19 @@ private fun VideoPartSetActions(
                 onClick = onShareAll,
                 modifier = Modifier.semantics { contentDescription = buttonCd }
             )
-        }
 
+            OutlinedButton(
+                onClick = onPrepareAnother,
+                enabled = !isShareActionPending,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text(text = stringResource(R.string.video_prepare_another))
+            }
+        }
+    } else {
         OutlinedButton(
             onClick = onPrepareAnother,
             enabled = !isShareActionPending,

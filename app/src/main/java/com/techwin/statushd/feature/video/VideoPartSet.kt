@@ -31,3 +31,14 @@ data class VideoPartSet(
     val totalDurationMs: Long?,
     val totalBytes: Long?
 )
+
+data class VideoPartSetUiActionPolicy(
+    val showAggregateShare: Boolean,
+    val aggregateSharePartCount: Int
+)
+
+data class VideoPartRowActionPolicy(
+    val showOpen: Boolean,
+    val showShare: Boolean,
+    val showPrivacySafeShare: Boolean
+)

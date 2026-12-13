@@ -459,4 +459,132 @@ class VideoPartSetPolicyTest {
             VideoPartSetPolicy.shareableOutputIdentifiers(updated)
         )
     }
+
+    // 25. one available part hides aggregate Share
+    @Test
+    fun test25_oneAvailablePartHidesAggregateShare() {
+        val partSet = VideoPartSetPolicy.build(
+            outputs = listOf(VideoPartInput("content://media/external/video/media/101")),
+            modeLabel = "Full HD Detail"
+        )!!
+
+        val policy = VideoPartSetPolicy.uiActionPolicy(partSet)
+        assertFalse(policy.showAggregateShare)
+        assertEquals(0, policy.aggregateSharePartCount)
+    }
+
+    // 26. two available parts show Share all 2 parts
+    @Test
+    fun test26_twoAvailablePartsShowShareAll2Parts() {
+        val partSet = VideoPartSetPolicy.build(
+            outputs = listOf(
+                VideoPartInput("content://media/external/video/media/101"),
+                VideoPartInput("content://media/external/video/media/102")
+            ),
+            modeLabel = "Full HD Detail"
+        )!!
+
+        val policy = VideoPartSetPolicy.uiActionPolicy(partSet)
+        assertTrue(policy.showAggregateShare)
+        assertEquals(2, policy.aggregateSharePartCount)
+    }
+
+    // 27. three available parts show Share all 3 parts
+    @Test
+    fun test27_threeAvailablePartsShowShareAll3Parts() {
+        val partSet = VideoPartSetPolicy.build(
+            outputs = listOf(
+                VideoPartInput("content://media/external/video/media/101"),
+                VideoPartInput("content://media/external/video/media/102"),
+                VideoPartInput("content://media/external/video/media/103")
+            ),
+            modeLabel = "Full HD Detail"
+        )!!
+
+        val policy = VideoPartSetPolicy.uiActionPolicy(partSet)
+        assertTrue(policy.showAggregateShare)
+        assertEquals(3, policy.aggregateSharePartCount)
+    }
+
+    // 28. multiple original parts but one available part hides aggregate Share
+    @Test
+    fun test28_multipleOriginalPartsWithOneAvailableHidesAggregateShare() {
+        val partSet = VideoPartSetPolicy.build(
+            outputs = listOf(
+                VideoPartInput("content://media/external/video/media/101", isAvailable = true),
+                VideoPartInput("content://media/external/video/media/102", isAvailable = false),
+                VideoPartInput("content://media/external/video/media/103", isAvailable = false)
+            ),
+            modeLabel = "Full HD Detail"
+        )!!
+
+        val policy = VideoPartSetPolicy.uiActionPolicy(partSet)
+        assertEquals(3, partSet.totalParts)
+        assertEquals(1, partSet.availableParts)
+        assertFalse(policy.showAggregateShare)
+        assertEquals(0, policy.aggregateSharePartCount)
+    }
+
+    // 29. zero available parts hides aggregate Share
+    @Test
+    fun test29_zeroAvailablePartsHidesAggregateShare() {
+        val partSet = VideoPartSetPolicy.build(
+            outputs = listOf(
+                VideoPartInput("content://media/external/video/media/101", isAvailable = false),
+                VideoPartInput("content://media/external/video/media/102", isAvailable = false)
+            ),
+            modeLabel = "Full HD Detail"
+        )!!
+
+        val policy = VideoPartSetPolicy.uiActionPolicy(partSet)
+        assertEquals(0, partSet.availableParts)
+        assertFalse(policy.showAggregateShare)
+        assertEquals(0, policy.aggregateSharePartCount)
+    }
+
+    // 30. row-level Share remains for one part
+    @Test
+    fun test30_rowLevelShareRemainsForOnePart() {
+        val partSet = VideoPartSetPolicy.build(
+            outputs = listOf(VideoPartInput("content://media/external/video/media/101", isAvailable = true)),
+            modeLabel = "Full HD Detail"
+        )!!
+
+        val rowPolicy = VideoPartSetPolicy.rowActionPolicy(partSet.parts.single())
+        assertTrue(rowPolicy.showOpen)
+        assertTrue(rowPolicy.showShare)
+    }
+
+    // 31. Privacy-Safe Share remains for one part
+    @Test
+    fun test31_privacySafeShareRemainsForOnePart() {
+        val partSet = VideoPartSetPolicy.build(
+            outputs = listOf(VideoPartInput("content://media/external/video/media/101", isAvailable = true)),
+            modeLabel = "Full HD Detail"
+        )!!
+
+        val rowPolicy = VideoPartSetPolicy.rowActionPolicy(partSet.parts.single())
+        assertTrue(rowPolicy.showPrivacySafeShare)
+    }
+
+    // 32. part ordering unchanged across policy evaluation
+    @Test
+    fun test32_partOrderingUnchangedAcrossActionPolicyEvaluation() {
+        val authoritativeIds = listOf(
+            "content://media/external/video/media/901",
+            "content://media/external/video/media/102",
+            "content://media/external/video/media/503"
+        )
+        val partSet = VideoPartSetPolicy.build(
+            outputs = authoritativeIds.map { VideoPartInput(it, isAvailable = true) },
+            modeLabel = "Full HD Detail"
+        )!!
+
+        val policy = VideoPartSetPolicy.uiActionPolicy(partSet)
+        assertTrue(policy.showAggregateShare)
+        assertEquals(3, policy.aggregateSharePartCount)
+        assertEquals(authoritativeIds, partSet.parts.map { it.outputIdentifier })
+        assertEquals(authoritativeIds, VideoPartSetPolicy.shareableOutputIdentifiers(partSet))
+        assertEquals(listOf(1, 2, 3), partSet.parts.map { it.ordinal })
+    }
 }

@@ -521,13 +521,13 @@ class PrivacySafeShareInstrumentedTest {
             waitUntil(10_000L) {
                 var ready = false
                 videoScenario.onActivity { activity ->
-                    ready = findNodesWithContentDescription(activity, "Share privacy-safe copy for Part 1").isNotEmpty()
+                    ready = findNodesWithContentDescription(activity, "Share privacy-safe copy of part 1").isNotEmpty()
                 }
                 ready
             }
 
             videoScenario.onActivity { activity ->
-                assertTrue(clickNodeByContentDescription(activity, "Share privacy-safe copy for Part 1"))
+                assertTrue(clickNodeByContentDescription(activity, "Share privacy-safe copy of part 1"))
             }
             waitUntil(5_000L) {
                 var shown = false

@@ -130,6 +130,24 @@ object VideoPartSetPolicy {
         return Collections.unmodifiableList(identifiers)
     }
 
+    fun uiActionPolicy(partSet: VideoPartSet): VideoPartSetUiActionPolicy {
+        val availableCount = partSet.parts.count { it.availability == VideoPartAvailability.AVAILABLE }
+        val showAggregate = availableCount >= 2
+        return VideoPartSetUiActionPolicy(
+            showAggregateShare = showAggregate,
+            aggregateSharePartCount = if (showAggregate) availableCount else 0
+        )
+    }
+
+    fun rowActionPolicy(part: VideoPartItem): VideoPartRowActionPolicy {
+        val isAvailable = part.availability == VideoPartAvailability.AVAILABLE
+        return VideoPartRowActionPolicy(
+            showOpen = isAvailable,
+            showShare = isAvailable,
+            showPrivacySafeShare = isAvailable
+        )
+    }
+
     fun safeSumPositive(values: List<Long?>): Long? {
         if (values.isEmpty()) return null
         var sum = 0L

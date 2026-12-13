@@ -72,8 +72,6 @@ import com.techwin.statushd.ui.components.PixelLaundryPolicy
 import com.techwin.statushd.ui.components.PrivacySafeShareHost
 import com.techwin.statushd.ui.components.PrivacyStrip
 import com.techwin.statushd.ui.components.ReadyMediaDock
-import com.techwin.statushd.ui.components.RecentCreationRibbonItem
-import com.techwin.statushd.ui.components.RecentCreationsRibbon
 import com.techwin.statushd.ui.components.StorageLowWarningBanner
 import com.techwin.statushd.ui.components.StoragePreflightDialog
 import com.techwin.statushd.ui.components.rememberFlowDeckReducedMotion
@@ -82,8 +80,6 @@ import com.techwin.statushd.ui.components.rememberFlowDeckReducedMotion
 fun VideoScreenContent(
     viewModel: VideoViewModel,
     paddingValues: PaddingValues,
-    recentRibbonItems: List<RecentCreationRibbonItem> = emptyList(),
-    onOpenRecentCreations: () -> Unit = {},
     privacySafeShareViewModel: PrivacySafeShareViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -461,14 +457,6 @@ fun VideoScreenContent(
                             },
                             reducedMotion = reducedMotion
                         )
-
-                        if (recentRibbonItems.isNotEmpty()) {
-                            RecentCreationsRibbon(
-                                items = recentRibbonItems,
-                                onSeeAll = onOpenRecentCreations,
-                                onItemClick = { onOpenRecentCreations() }
-                            )
-                        }
 
                         PrivacyStrip(
                             icon = Icons.Default.Lock,
