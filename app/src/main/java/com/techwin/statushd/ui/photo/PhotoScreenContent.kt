@@ -106,6 +106,7 @@ fun PhotoScreenContent(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val proofState by viewModel.proofState.collectAsState()
+    val smartCropState by viewModel.smartCropState.collectAsState()
     val impactPreview by viewModel.impactPreview.collectAsState()
     val preflightPrompt by viewModel.preflightPrompt.collectAsState()
     val isCheckingStorage by viewModel.isCheckingStorage.collectAsState()
@@ -584,10 +585,40 @@ fun PhotoScreenContent(
                             outputMode = viewModel.savedQualityMode.name
                         )?.let { privacySafeShareViewModel.openPrompt(it) }
                     },
+                    onPreviewCrop = { viewModel.openSmartCrop() },
                     onPrepareAnother = { viewModel.reset() },
                     reducedMotion = reducedMotion
                 )
             }
+        }
+    }
+
+    BackHandler(enabled = smartCropState.isOpen && savedState != null) {
+        viewModel.closeSmartCrop()
+    }
+
+    AnimatedVisibility(
+        visible = smartCropState.isOpen && savedState != null,
+        enter = fadeIn(tween(deckEntryMs)) + slideInVertically(tween(deckEntryMs)) { it / 16 },
+        exit = fadeOut(tween(deckEntryMs)),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(paddingValues)
+    ) {
+        if (savedState != null) {
+            SmartCropPreview(
+                smartCropState = smartCropState,
+                outputUri = savedState.outputUri,
+                loadPreview = { maxLongEdgePx -> viewModel.loadSmartCropPreview(maxLongEdgePx) },
+                onClose = { viewModel.closeSmartCrop() },
+                onSelectRatio = { ratio -> viewModel.selectSmartCropRatio(ratio) },
+                onDragDelta = { dx, dy, vw, vh ->
+                    viewModel.moveSmartCropByViewportDelta(dx, dy, vw, vh)
+                },
+                onMoveStep = { direction -> viewModel.moveSmartCropByStep(direction) },
+                onReset = { viewModel.resetSmartCrop() },
+                reducedMotion = reducedMotion
+            )
         }
     }
 

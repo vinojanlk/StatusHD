@@ -106,6 +106,9 @@ class PhotoViewModel @JvmOverloads constructor(
     private val _proofState = MutableStateFlow(PhotoProofUiState())
     val proofState: StateFlow<PhotoProofUiState> = _proofState.asStateFlow()
 
+    private val _smartCropState = MutableStateFlow(SmartCropUiState())
+    val smartCropState: StateFlow<SmartCropUiState> = _smartCropState.asStateFlow()
+
     val impactPreview: StateFlow<ModeImpactPreview?> = uiState
         .map { state ->
             if (state is PhotoUiState.Selected && state.inputWidth > 0 && state.inputHeight > 0) {
@@ -135,6 +138,7 @@ class PhotoViewModel @JvmOverloads constructor(
 
     private var currentJob: Job? = null
     private var proofJob: Job? = null
+    private var smartCropJob: Job? = null
     private var lastSelectedState: PhotoUiState.Selected? = null
     private var lastSavedMode: PhotoQualityMode? = null
     private var activeSessionSourceUri: Uri? = null
@@ -480,6 +484,116 @@ class PhotoViewModel @JvmOverloads constructor(
         )
     }
 
+    fun openSmartCrop() {
+        val saved = _uiState.value as? PhotoUiState.Saved ?: return
+        if (saved.outputWidth <= 0 || saved.outputHeight <= 0) return
+
+        smartCropJob?.cancel()
+        val initialCrop = SmartCropGeometry.createInitialState(
+            sourceWidth = saved.outputWidth,
+            sourceHeight = saved.outputHeight,
+            ratio = CropAspectRatio.ORIGINAL
+        )
+        _smartCropState.value = SmartCropUiState(
+            isOpen = true,
+            cropState = initialCrop,
+            outputAvailable = true
+        )
+
+        smartCropJob = viewModelScope.launch(ioDispatcher) {
+            val outputMeta = try {
+                proofGateway.inspectAvailabilityAndMetadata(
+                    uri = saved.outputUri,
+                    knownWidth = saved.outputWidth,
+                    knownHeight = saved.outputHeight,
+                    knownSize = saved.outputSize
+                )
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                ImageProofMetadata(
+                    available = false,
+                    width = saved.outputWidth,
+                    height = saved.outputHeight,
+                    sizeBytes = saved.outputSize
+                )
+            }
+
+            val current = _smartCropState.value
+            if (current.isOpen) {
+                _smartCropState.value = current.copy(outputAvailable = outputMeta.available)
+            }
+        }
+    }
+
+    fun closeSmartCrop() {
+        smartCropJob?.cancel()
+        smartCropJob = null
+        _smartCropState.value = _smartCropState.value.copy(isOpen = false)
+    }
+
+    fun selectSmartCropRatio(ratio: CropAspectRatio) {
+        val current = _smartCropState.value
+        val cropState = current.cropState ?: return
+        _smartCropState.value = current.copy(
+            cropState = SmartCropGeometry.selectRatio(cropState, ratio)
+        )
+    }
+
+    fun moveSmartCropByViewportDelta(
+        deltaViewportXPx: Float,
+        deltaViewportYPx: Float,
+        fittedViewportWidthPx: Float,
+        fittedViewportHeightPx: Float
+    ) {
+        val current = _smartCropState.value
+        val cropState = current.cropState ?: return
+        _smartCropState.value = current.copy(
+            cropState = SmartCropGeometry.moveByViewportDelta(
+                current = cropState,
+                deltaViewportXPx = deltaViewportXPx,
+                deltaViewportYPx = deltaViewportYPx,
+                fittedViewportWidthPx = fittedViewportWidthPx,
+                fittedViewportHeightPx = fittedViewportHeightPx
+            )
+        )
+    }
+
+    fun moveSmartCropByStep(direction: CropMoveDirection) {
+        val current = _smartCropState.value
+        val cropState = current.cropState ?: return
+        _smartCropState.value = current.copy(
+            cropState = SmartCropGeometry.moveByStep(cropState, direction)
+        )
+    }
+
+    fun resetSmartCrop() {
+        val current = _smartCropState.value
+        val cropState = current.cropState ?: return
+        _smartCropState.value = current.copy(
+            cropState = SmartCropGeometry.reset(cropState)
+        )
+    }
+
+    suspend fun loadSmartCropPreview(
+        maxLongEdgePx: Int = proofGateway.recommendedMaxLongEdge()
+    ): ProofPreviewResult {
+        val outputUri = (_uiState.value as? PhotoUiState.Saved)?.outputUri
+        val result = try {
+            proofGateway.loadPreview(outputUri, maxLongEdgePx)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            ProofPreviewResult.DecodeFailed
+        }
+
+        val current = _smartCropState.value
+        if (current.isOpen && result is ProofPreviewResult.Unavailable && current.outputAvailable) {
+            _smartCropState.value = current.copy(outputAvailable = false)
+        }
+        return result
+    }
+
     fun reset() {
         if (currentJob?.isActive == true) return
         preflightGate.clearAll()
@@ -505,8 +619,11 @@ class PhotoViewModel @JvmOverloads constructor(
     private fun clearProofStateInternal() {
         proofJob?.cancel()
         proofJob = null
+        smartCropJob?.cancel()
+        smartCropJob = null
         activeSessionSourceUri = null
         lastSavedMode = null
         _proofState.value = PhotoProofUiState()
+        _smartCropState.value = SmartCropUiState()
     }
 }
