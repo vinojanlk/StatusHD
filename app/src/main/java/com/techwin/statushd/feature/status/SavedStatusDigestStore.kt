@@ -18,7 +18,13 @@ data class DigestRecord(
     val size: Long
 )
 
-class SavedStatusDigestStore(private val context: Context) {
+interface SavedDigestLedger {
+    suspend fun getDigestRecord(sha256: String): DigestRecord?
+    suspend fun saveDigestRecord(record: DigestRecord)
+    suspend fun removeDigestRecord(sha256: String)
+}
+
+class SavedStatusDigestStore(private val context: Context) : SavedDigestLedger {
 
     companion object {
         private val TREE_URI_KEY = stringPreferencesKey("selected_tree_uri")
@@ -59,7 +65,7 @@ class SavedStatusDigestStore(private val context: Context) {
         }
     }
 
-    suspend fun getDigestRecord(sha256: String): DigestRecord? {
+    override suspend fun getDigestRecord(sha256: String): DigestRecord? {
         val prefs = context.statusDataStore.data.firstOrNull() ?: return null
         val ledgerStr = prefs[DIGEST_LEDGER_KEY] ?: return null
         if (ledgerStr.isEmpty()) return null
@@ -73,12 +79,30 @@ class SavedStatusDigestStore(private val context: Context) {
         return null
     }
 
-    suspend fun saveDigestRecord(record: DigestRecord) {
+    override suspend fun saveDigestRecord(record: DigestRecord) {
         context.statusDataStore.edit { prefs ->
             val existing = prefs[DIGEST_LEDGER_KEY] ?: ""
-            val newEntry = "${record.sha256}|${record.outputUriString}|${record.mimeType}|${record.size}"
-            val updatedLedger = if (existing.isEmpty()) newEntry else "$existing;$newEntry"
-            prefs[DIGEST_LEDGER_KEY] = updatedLedger
+            val sanitizedUri = record.outputUriString.replace(";", "").replace("|", "")
+            val sanitizedMime = record.mimeType.replace(";", "").replace("|", "")
+            val filtered = existing
+                .split(";")
+                .filter { it.isNotBlank() && it.substringBefore("|") != record.sha256 }
+            val newEntry = "${record.sha256}|$sanitizedUri|$sanitizedMime|${record.size}"
+            prefs[DIGEST_LEDGER_KEY] = (filtered + newEntry).joinToString(";")
+        }
+    }
+
+    override suspend fun removeDigestRecord(sha256: String) {
+        context.statusDataStore.edit { prefs ->
+            val existing = prefs[DIGEST_LEDGER_KEY] ?: return@edit
+            val filtered = existing
+                .split(";")
+                .filter { it.isNotBlank() && it.substringBefore("|") != sha256 }
+            if (filtered.isEmpty()) {
+                prefs.remove(DIGEST_LEDGER_KEY)
+            } else {
+                prefs[DIGEST_LEDGER_KEY] = filtered.joinToString(";")
+            }
         }
     }
 }

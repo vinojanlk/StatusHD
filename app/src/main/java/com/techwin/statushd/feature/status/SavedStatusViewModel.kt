@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class SavedStatusViewModel @JvmOverloads constructor(
@@ -27,10 +28,11 @@ class SavedStatusViewModel @JvmOverloads constructor(
 
     private val digestStore = SavedStatusDigestStore(application)
     private val folderRepository = StatusFolderRepository(application)
-    private val savedRepository = SavedStatusRepository(application, digestStore)
+    internal var savedRepository: SavedStatusRepository = SavedStatusRepository(application, digestStore)
 
     private var currentSaveJob: Job? = null
     private var refreshJob: Job? = null
+    private val saveTriggerLock = Any()
 
     init {
         checkAndLoadFolder()
@@ -107,9 +109,11 @@ class SavedStatusViewModel @JvmOverloads constructor(
 
         val state = _uiState.value
         if (state is SavedStatusUiState.FolderLoaded) {
+            _uiState.update { current ->
+                (current as? SavedStatusUiState.FolderLoaded)?.copy(isRefreshing = true) ?: current
+            }
             refreshJob = viewModelScope.launch(Dispatchers.IO) {
                 try {
-                    _uiState.value = state.copy(isRefreshing = true)
                     val context = getApplication<Application>()
                     val hasPermission = accessValidator.hasPersistedReadPermission(context, state.treeUri)
                     if (!hasPermission) {
@@ -117,15 +121,16 @@ class SavedStatusViewModel @JvmOverloads constructor(
                         return@launch
                     }
                     val items = folderRepository.queryStatusFolder(state.treeUri)
-                    val latestState = _uiState.value as? SavedStatusUiState.FolderLoaded
-                    latestState?.let {
-                        _uiState.value = it.copy(items = items, isRefreshing = false)
+                    _uiState.update { current ->
+                        (current as? SavedStatusUiState.FolderLoaded)?.copy(
+                            items = items,
+                            isRefreshing = false
+                        ) ?: current
                     }
                 } catch (e: Exception) {
                     Log.e("SavedStatusVM", "Failed to refresh status folder", e)
-                    val latestState = _uiState.value as? SavedStatusUiState.FolderLoaded
-                    latestState?.let {
-                        _uiState.value = it.copy(isRefreshing = false)
+                    _uiState.update { current ->
+                        (current as? SavedStatusUiState.FolderLoaded)?.copy(isRefreshing = false) ?: current
                     }
                 } finally {
                     refreshJob = null
@@ -151,55 +156,74 @@ class SavedStatusViewModel @JvmOverloads constructor(
     }
 
     fun selectItem(item: StatusMediaItem?) {
-        val state = _uiState.value
-        if (state is SavedStatusUiState.FolderLoaded) {
-            _uiState.value = state.copy(selectedItem = item, savedUri = null, savedMessage = null)
+        _uiState.update { current ->
+            (current as? SavedStatusUiState.FolderLoaded)?.copy(
+                selectedItem = item,
+                savedUri = null,
+                savedMessage = null,
+                isSaveError = false
+            ) ?: current
         }
     }
 
     fun saveSelectedItem() {
-        val state = _uiState.value as? SavedStatusUiState.FolderLoaded ?: return
-        val item = state.selectedItem ?: return
+        synchronized(saveTriggerLock) {
+            val state = _uiState.value as? SavedStatusUiState.FolderLoaded ?: return
+            val item = state.selectedItem ?: return
 
-        if (!state.isConsentGiven) {
-            _uiState.value = state.copy(showConsentDialog = true)
-            return
-        }
+            if (!state.isConsentGiven) {
+                _uiState.update { current ->
+                    (current as? SavedStatusUiState.FolderLoaded)?.copy(showConsentDialog = true) ?: current
+                }
+                return
+            }
 
-        if (currentSaveJob?.isActive == true) return
+            if (currentSaveJob?.isActive == true || state.isSaving) return
+            if (state.savedUri != null) return
 
-        currentSaveJob = viewModelScope.launch(Dispatchers.IO) {
-            try {
-                _uiState.value = state.copy(isSaving = true)
-                val savedUri = savedRepository.saveStatusItem(item)
-                val latestState = _uiState.value as? SavedStatusUiState.FolderLoaded
-                if (latestState != null) {
-                    _uiState.value = latestState.copy(
-                        isSaving = false,
-                        savedUri = savedUri,
-                        savedMessage = "Saved to Gallery!"
-                    )
+            _uiState.update { current ->
+                (current as? SavedStatusUiState.FolderLoaded)?.copy(
+                    isSaving = true,
+                    savedMessage = null,
+                    isSaveError = false
+                ) ?: current
+            }
+
+            currentSaveJob = viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    val savedUri = savedRepository.saveStatusItem(item)
+                    _uiState.update { current ->
+                        (current as? SavedStatusUiState.FolderLoaded)?.copy(
+                            isSaving = false,
+                            savedUri = savedUri,
+                            savedMessage = "Saved to Gallery!",
+                            isSaveError = false
+                        ) ?: current
+                    }
+                } catch (e: AlreadySavedException) {
+                    _uiState.update { current ->
+                        (current as? SavedStatusUiState.FolderLoaded)?.copy(
+                            isSaving = false,
+                            savedUri = e.savedUri,
+                            savedMessage = "Already saved to Gallery",
+                            isSaveError = false
+                        ) ?: current
+                    }
+                } catch (e: Exception) {
+                    Log.e("SavedStatusVM", "Failed to save status item", e)
+                    val failureMessage = e.message?.takeIf { it.isNotBlank() }?.let {
+                        "Failed to save media item: $it"
+                    } ?: "Failed to save media item"
+                    _uiState.update { current ->
+                        (current as? SavedStatusUiState.FolderLoaded)?.copy(
+                            isSaving = false,
+                            savedMessage = failureMessage,
+                            isSaveError = true
+                        ) ?: current
+                    }
+                } finally {
+                    currentSaveJob = null
                 }
-            } catch (e: AlreadySavedException) {
-                val latestState = _uiState.value as? SavedStatusUiState.FolderLoaded
-                if (latestState != null) {
-                    _uiState.value = latestState.copy(
-                        isSaving = false,
-                        savedUri = e.savedUri,
-                        savedMessage = "Already saved to Gallery"
-                    )
-                }
-            } catch (e: Exception) {
-                Log.e("SavedStatusVM", "Failed to save status item", e)
-                val latestState = _uiState.value as? SavedStatusUiState.FolderLoaded
-                if (latestState != null) {
-                    _uiState.value = latestState.copy(
-                        isSaving = false,
-                        savedMessage = "Failed to save media item"
-                    )
-                }
-            } finally {
-                currentSaveJob = null
             }
         }
     }
@@ -208,15 +232,22 @@ class SavedStatusViewModel @JvmOverloads constructor(
         val state = _uiState.value as? SavedStatusUiState.FolderLoaded ?: return
         viewModelScope.launch(Dispatchers.IO) {
             digestStore.setConsentGiven(true)
-            val updatedState = state.copy(isConsentGiven = true, showConsentDialog = false)
-            _uiState.value = updatedState
-            saveSelectedItem()
+            _uiState.update { current ->
+                (current as? SavedStatusUiState.FolderLoaded)?.copy(
+                    isConsentGiven = true,
+                    showConsentDialog = false
+                ) ?: current
+            }
+            if (state.selectedItem != null) {
+                saveSelectedItem()
+            }
         }
     }
 
     fun dismissConsentDialog() {
-        val state = _uiState.value as? SavedStatusUiState.FolderLoaded ?: return
-        _uiState.value = state.copy(showConsentDialog = false)
+        _uiState.update { current ->
+            (current as? SavedStatusUiState.FolderLoaded)?.copy(showConsentDialog = false) ?: current
+        }
     }
 
     fun disconnectFolder() {
@@ -235,8 +266,12 @@ class SavedStatusViewModel @JvmOverloads constructor(
     }
 
     fun clearSavedMessage() {
-        val state = _uiState.value as? SavedStatusUiState.FolderLoaded ?: return
-        _uiState.value = state.copy(savedMessage = null)
+        _uiState.update { current ->
+            (current as? SavedStatusUiState.FolderLoaded)?.copy(
+                savedMessage = null,
+                isSaveError = false
+            ) ?: current
+        }
     }
 
     override fun onCleared() {

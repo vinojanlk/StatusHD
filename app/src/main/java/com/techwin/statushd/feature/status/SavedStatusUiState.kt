@@ -15,6 +15,7 @@ sealed interface SavedStatusUiState {
         val isSaving: Boolean = false,
         val savedUri: Uri? = null,
         val savedMessage: String? = null,
+        val isSaveError: Boolean = false,
         val isConsentGiven: Boolean = false,
         val showConsentDialog: Boolean = false,
     ) : SavedStatusUiState
