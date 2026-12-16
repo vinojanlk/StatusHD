@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -245,6 +246,26 @@ class SavedStatusViewModel @JvmOverloads constructor(
     }
 
     companion object {
+        private const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
+
+        /**
+         * Builds an optional SAF navigation hint pointing to `Android/media` on Android 11+.
+         * Treated as a hint only; returns null if the provider URI cannot be constructed.
+         */
+        fun buildInitialStatusFolderUri(sdkInt: Int = Build.VERSION.SDK_INT): Uri? {
+            if (sdkInt < Build.VERSION_CODES.O) return null
+            val docId = if (sdkInt >= Build.VERSION_CODES.R) {
+                "primary:Android/media"
+            } else {
+                "primary:"
+            }
+            return try {
+                DocumentsContract.buildDocumentUri(EXTERNAL_STORAGE_AUTHORITY, docId)
+            } catch (_: Exception) {
+                null
+            }
+        }
+
         fun isSafeFolderName(name: String?): Boolean {
             if (name.isNullOrBlank()) return false
             if (name.contains(":") || name.contains("/") || name.contains("\\")) return false

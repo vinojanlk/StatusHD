@@ -36,6 +36,18 @@ object StatusSignatureValidator {
         return isRiff && isWebp
     }
 
+    private val heicBrands = setOf("heic", "heix", "hevc", "hevx", "mif1", "msf1")
+
+    fun isHeic(header: ByteArray, length: Int): Boolean {
+        if (length < 12) return false
+        if (!isMp4Ftyp(header, length)) return false
+        val brand = String(
+            byteArrayOf(header[8], header[9], header[10], header[11]),
+            Charsets.US_ASCII
+        )
+        return brand in heicBrands
+    }
+
     fun isMp4Ftyp(header: ByteArray, length: Int): Boolean {
         if (length < 8) return false
         return (header[4].toInt() and 0xFF) == 'f'.code &&
@@ -53,6 +65,7 @@ object StatusSignatureValidator {
             isJpeg(buffer, bytesRead) -> StatusMediaType.PHOTO
             isPng(buffer, bytesRead) -> StatusMediaType.PHOTO
             isWebp(buffer, bytesRead) -> StatusMediaType.PHOTO
+            isHeic(buffer, bytesRead) -> StatusMediaType.PHOTO
             isMp4Ftyp(buffer, bytesRead) -> StatusMediaType.VIDEO
             else -> null
         }
@@ -63,7 +76,45 @@ object StatusSignatureValidator {
             isJpeg(header, length) -> "image/jpeg"
             isPng(header, length) -> "image/png"
             isWebp(header, length) -> "image/webp"
+            isHeic(header, length) -> "image/heic"
             isMp4Ftyp(header, length) -> "video/mp4"
+            else -> null
+        }
+    }
+
+    /**
+     * Classifies a status entry from its provider MIME type, falling back to
+     * filename extension when the MIME type is missing or generic.
+     */
+    fun classifyByMimeOrExtension(
+        displayName: String,
+        mimeType: String?
+    ): Pair<StatusMediaType, String>? {
+        val normalizedMime = mimeType?.trim()?.lowercase().orEmpty()
+        when {
+            normalizedMime == "image/jpeg" || normalizedMime == "image/jpg" ->
+                return StatusMediaType.PHOTO to "image/jpeg"
+            normalizedMime == "image/png" ->
+                return StatusMediaType.PHOTO to "image/png"
+            normalizedMime == "image/webp" ->
+                return StatusMediaType.PHOTO to "image/webp"
+            normalizedMime == "image/heic" || normalizedMime == "image/heif" ->
+                return StatusMediaType.PHOTO to "image/heic"
+            normalizedMime.startsWith("image/") ->
+                return StatusMediaType.PHOTO to normalizedMime
+            normalizedMime == "video/mp4" ->
+                return StatusMediaType.VIDEO to "video/mp4"
+            normalizedMime.startsWith("video/") ->
+                return StatusMediaType.VIDEO to normalizedMime
+        }
+
+        val ext = displayName.substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "jpg", "jpeg" -> StatusMediaType.PHOTO to "image/jpeg"
+            "png" -> StatusMediaType.PHOTO to "image/png"
+            "webp" -> StatusMediaType.PHOTO to "image/webp"
+            "heic", "heif" -> StatusMediaType.PHOTO to "image/heic"
+            "mp4" -> StatusMediaType.VIDEO to "video/mp4"
             else -> null
         }
     }

@@ -113,7 +113,7 @@ fun SavedStatusScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
                     Button(
-                        onClick = { treeLauncher.launch(null) },
+                        onClick = { treeLauncher.launch(SavedStatusViewModel.buildInitialStatusFolderUri()) },
                         modifier = Modifier.fillMaxWidth().height(56.dp)
                     ) {
                         Text("Choose status folder", style = MaterialTheme.typography.titleMedium)
@@ -155,7 +155,7 @@ fun SavedStatusScreen(
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(24.dp))
-                    Button(onClick = { treeLauncher.launch(null) }) {
+                    Button(onClick = { treeLauncher.launch(SavedStatusViewModel.buildInitialStatusFolderUri()) }) {
                         Text("Choose status folder")
                     }
                 }

@@ -834,7 +834,7 @@ class FlowDeckInstrumentedTest {
                         "No status media found" in texts &&
                         "Refresh" in texts &&
                         "Change folder" in texts &&
-                        "Refresh folder" in descs &&
+                        "Refresh folder" !in descs &&
                         "More options" in descs
                 }
                 ok

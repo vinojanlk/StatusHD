@@ -63,6 +63,7 @@ class SavedStatusRepository(
             item.mimeType.contains("jpeg", true) || item.mimeType.contains("jpg", true) -> "jpg"
             item.mimeType.contains("png", true) -> "png"
             item.mimeType.contains("webp", true) -> "webp"
+            item.mimeType.contains("heic", true) || item.mimeType.contains("heif", true) -> "heic"
             else -> "mp4"
         }
         val displayName = "StatusHD_Saved_${timeStamp}.${extension}"
