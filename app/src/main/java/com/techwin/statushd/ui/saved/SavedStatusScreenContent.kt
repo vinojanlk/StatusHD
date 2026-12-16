@@ -251,6 +251,7 @@ fun SavedStatusScreenContent(
                             isSaving = state.isSaving,
                             savedUri = state.savedUri,
                             savedMessage = state.savedMessage,
+                            isSaveError = state.isSaveError,
                             onDismiss = { viewModel.selectItem(null) },
                             onSave = { viewModel.saveSelectedItem() },
                             onShare = {
@@ -677,6 +678,7 @@ fun StatusDetailDialog(
     isSaving: Boolean,
     savedUri: Uri?,
     savedMessage: String?,
+    isSaveError: Boolean = false,
     onDismiss: () -> Unit,
     onSave: () -> Unit,
     onShare: () -> Unit,
@@ -755,9 +757,10 @@ fun StatusDetailDialog(
                 savedMessage?.let { msg ->
                     Text(
                         text = msg,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = if (isSaveError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center
                     )
                 }
 

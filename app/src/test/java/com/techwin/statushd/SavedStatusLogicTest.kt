@@ -100,4 +100,49 @@ class SavedStatusLogicTest {
         assertEquals("Selected folder", sanitize("   "))
         assertEquals("Selected folder", sanitize(null))
     }
+
+    @Test
+    fun testExportFinishingAfterItemSelectionChangedDoesNotCorruptNewItem() {
+        data class ItemState(
+            val selectedItemDocId: String?,
+            val savedUriStr: String?,
+            val savedMessage: String?,
+            val isSaveError: Boolean,
+            val isSaving: Boolean
+        )
+
+        fun updateStateAfterExport(
+            current: ItemState,
+            exportedDocId: String,
+            resultUriStr: String
+        ): ItemState {
+            return if (current.selectedItemDocId == exportedDocId) {
+                current.copy(
+                    isSaving = false,
+                    savedUriStr = resultUriStr,
+                    savedMessage = "Saved to Gallery!",
+                    isSaveError = false
+                )
+            } else {
+                current.copy(isSaving = false)
+            }
+        }
+
+        val stateWithItemA = ItemState("docA", null, null, false, true)
+
+        val stateSwitchedToItemB = stateWithItemA.copy(
+            selectedItemDocId = "docB",
+            savedUriStr = null,
+            savedMessage = null,
+            isSaveError = false
+        )
+
+        val finalState = updateStateAfterExport(stateSwitchedToItemB, "docA", "content://media/100")
+
+        assertEquals("docB", finalState.selectedItemDocId)
+        junit.framework.TestCase.assertNull(finalState.savedUriStr)
+        junit.framework.TestCase.assertNull(finalState.savedMessage)
+        assertFalse(finalState.isSaveError)
+        assertFalse(finalState.isSaving)
+    }
 }
