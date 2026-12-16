@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
@@ -113,7 +114,8 @@ fun PhotoProofDeck(
     onPrepareAnother: () -> Unit,
     reducedMotion: Boolean,
     modifier: Modifier = Modifier,
-    onSharePrivacySafeCopy: () -> Unit = {}
+    onSharePrivacySafeCopy: () -> Unit = {},
+    onPreviewCrop: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -276,6 +278,7 @@ fun PhotoProofDeck(
 
                             ProofActionsPanel(
                                 outputAvailable = effectiveOutputAvailable,
+                                onPreviewCrop = onPreviewCrop,
                                 onOpenOutput = onOpenOutput,
                                 onShareOutput = onShareOutput,
                                 onSharePrivacySafeCopy = onSharePrivacySafeCopy,
@@ -338,6 +341,7 @@ fun PhotoProofDeck(
 
                     ProofActionsPanel(
                         outputAvailable = effectiveOutputAvailable,
+                        onPreviewCrop = onPreviewCrop,
                         onOpenOutput = onOpenOutput,
                         onShareOutput = onShareOutput,
                         onSharePrivacySafeCopy = onSharePrivacySafeCopy,
@@ -871,6 +875,7 @@ private fun ProofFactRow(
 @Composable
 private fun ProofActionsPanel(
     outputAvailable: Boolean,
+    onPreviewCrop: (() -> Unit)?,
     onOpenOutput: () -> Unit,
     onShareOutput: () -> Unit,
     onSharePrivacySafeCopy: () -> Unit,
@@ -880,6 +885,27 @@ private fun ProofActionsPanel(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (onPreviewCrop != null) {
+            FilledTonalButton(
+                onClick = onPreviewCrop,
+                enabled = outputAvailable,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Crop,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.smart_crop_open_button),
+                    maxLines = 2
+                )
+            }
+        }
+
         FilledTonalButton(
             onClick = onOpenOutput,
             enabled = outputAvailable,

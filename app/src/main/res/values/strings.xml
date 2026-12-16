@@ -170,4 +170,30 @@
         <item quantity="one">Unavailable: %1$d item</item>
         <item quantity="other">Unavailable: %1$d items</item>
     </plurals>
+    <string name="smart_crop_open_button">Preview crop</string>
+    <string name="smart_crop_title">Smart Crop</string>
+    <string name="smart_crop_close_cd">Close Smart Crop</string>
+    <string name="smart_crop_viewport_cd">Smart crop preview</string>
+    <string name="smart_crop_ratio_original">Original</string>
+    <string name="smart_crop_ratio_9_16">9:16</string>
+    <string name="smart_crop_ratio_4_5">4:5</string>
+    <string name="smart_crop_ratio_1_1">1:1</string>
+    <string name="smart_crop_framing_title">Preview framing</string>
+    <string name="smart_crop_framing_desc">Areas outside the frame would be excluded if this crop were exported. Your saved photo is unchanged.</string>
+    <string name="smart_crop_details_heading">Crop details</string>
+    <string name="smart_crop_original_label">Original</string>
+    <string name="smart_crop_selected_label">Selected crop</string>
+    <string name="smart_crop_dimensions_format">%1$d × %2$d</string>
+    <string name="smart_crop_reset_button">Reset crop</string>
+    <string name="smart_crop_adjust_heading">Adjust framing</string>
+    <string name="smart_crop_move_left">Move left</string>
+    <string name="smart_crop_move_right">Move right</string>
+    <string name="smart_crop_move_up">Move up</string>
+    <string name="smart_crop_move_down">Move down</string>
+    <string name="smart_crop_center_crop">Center crop</string>
+    <string name="smart_crop_original_full_selected">Full original image selected</string>
+    <string name="smart_crop_state_desc">%1$s crop, %2$d by %3$d pixels</string>
+    <string name="smart_crop_loading_preview">Loading preview</string>
+    <string name="smart_crop_preview_unavailable">The prepared photo cannot be found. It may have been moved or deleted.</string>
+    <string name="smart_crop_preview_failure">The preview could not be shown. Your saved photo is still unchanged.</string>
 </resources>
