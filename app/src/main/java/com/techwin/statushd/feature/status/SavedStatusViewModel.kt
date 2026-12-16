@@ -193,21 +193,31 @@ class SavedStatusViewModel @JvmOverloads constructor(
                 try {
                     val savedUri = savedRepository.saveStatusItem(item)
                     _uiState.update { current ->
-                        (current as? SavedStatusUiState.FolderLoaded)?.copy(
-                            isSaving = false,
-                            savedUri = savedUri,
-                            savedMessage = "Saved to Gallery!",
-                            isSaveError = false
-                        ) ?: current
+                        val loaded = current as? SavedStatusUiState.FolderLoaded ?: return@update current
+                        if (loaded.selectedItem == item) {
+                            loaded.copy(
+                                isSaving = false,
+                                savedUri = savedUri,
+                                savedMessage = "Saved to Gallery!",
+                                isSaveError = false
+                            )
+                        } else {
+                            loaded.copy(isSaving = false)
+                        }
                     }
                 } catch (e: AlreadySavedException) {
                     _uiState.update { current ->
-                        (current as? SavedStatusUiState.FolderLoaded)?.copy(
-                            isSaving = false,
-                            savedUri = e.savedUri,
-                            savedMessage = "Already saved to Gallery",
-                            isSaveError = false
-                        ) ?: current
+                        val loaded = current as? SavedStatusUiState.FolderLoaded ?: return@update current
+                        if (loaded.selectedItem == item) {
+                            loaded.copy(
+                                isSaving = false,
+                                savedUri = e.savedUri,
+                                savedMessage = "Already saved to Gallery",
+                                isSaveError = false
+                            )
+                        } else {
+                            loaded.copy(isSaving = false)
+                        }
                     }
                 } catch (e: Exception) {
                     Log.e("SavedStatusVM", "Failed to save status item", e)
@@ -215,11 +225,16 @@ class SavedStatusViewModel @JvmOverloads constructor(
                         "Failed to save media item: $it"
                     } ?: "Failed to save media item"
                     _uiState.update { current ->
-                        (current as? SavedStatusUiState.FolderLoaded)?.copy(
-                            isSaving = false,
-                            savedMessage = failureMessage,
-                            isSaveError = true
-                        ) ?: current
+                        val loaded = current as? SavedStatusUiState.FolderLoaded ?: return@update current
+                        if (loaded.selectedItem == item) {
+                            loaded.copy(
+                                isSaving = false,
+                                savedMessage = failureMessage,
+                                isSaveError = true
+                            )
+                        } else {
+                            loaded.copy(isSaving = false)
+                        }
                     }
                 } finally {
                     currentSaveJob = null

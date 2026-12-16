@@ -30,6 +30,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -526,6 +527,90 @@ class SavedStatusExportInstrumentedTest {
             assertFalse(restartedState.isSaveError)
         } finally {
             restartedScenario.close()
+        }
+    }
+
+    @Test
+    fun uiDetailDialog_exportFinishingAfterItemDeselectionOrChangeDoesNotCorruptNewItem() = runBlocking {
+        val mp4Bytes = validMp4Bytes(44)
+        val (_, mp4UriA) = writeSyntheticSource("race_a.mp4", mp4Bytes)
+        val itemA = StatusMediaItem("race_a", mp4UriA, "race_a.mp4", "video/mp4", mp4Bytes.size.toLong(), 8000L, StatusMediaType.VIDEO)
+
+        val (_, mp4UriB) = writeSyntheticSource("race_b.mp4", mp4Bytes)
+        val itemB = StatusMediaItem("race_b", mp4UriB, "race_b.mp4", "video/mp4", mp4Bytes.size.toLong(), 9000L, StatusMediaType.VIDEO)
+
+        val slowRepository = object : SavedStatusRepository(context, digestStore) {
+            override suspend fun saveStatusItem(item: StatusMediaItem): Uri {
+                delay(800L)
+                return super.saveStatusItem(item)
+            }
+        }
+
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            lateinit var viewModel: SavedStatusViewModel
+            scenario.onActivity { activity ->
+                assertTrue(clickComposeNodeWithText(activity, "Saved"))
+                viewModel = androidx.lifecycle.ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply {
+                    accessValidator = FakeExportFolderAccessValidator()
+                    savedRepository = slowRepository
+                }
+            }
+
+            waitUntil(10_000L) {
+                viewModel.uiState.value !is SavedStatusUiState.Loading
+            }
+
+            scenario.onActivity {
+                viewModel.selectFolder(Uri.parse("content://com.android.externalstorage.documents/tree/primary%3ATestStatuses"), "Statuses")
+            }
+
+            waitUntil(10_000L) {
+                var connected = false
+                scenario.onActivity { activity ->
+                    connected = "Folder connected" in findAllComposeTexts(activity)
+                }
+                connected
+            }
+
+            // Select item A and trigger save
+            scenario.onActivity {
+                viewModel.selectItem(itemA)
+            }
+
+            waitUntil(10_000L) {
+                var dialogVisible = false
+                scenario.onActivity { activity ->
+                    dialogVisible = "Save to Gallery" in findAllComposeTexts(activity)
+                }
+                dialogVisible
+            }
+
+            scenario.onActivity {
+                viewModel.saveSelectedItem()
+            }
+
+            // While item A export is running, change selection to item B
+            scenario.onActivity {
+                viewModel.selectItem(itemB)
+            }
+
+            val stateImmediately = viewModel.uiState.value as SavedStatusUiState.FolderLoaded
+            assertEquals(itemB, stateImmediately.selectedItem)
+            assertNull(stateImmediately.savedUri)
+            assertNull(stateImmediately.savedMessage)
+
+            // Wait for slow export of item A to complete
+            delay(1200L)
+
+            val stateAfterExport = viewModel.uiState.value as SavedStatusUiState.FolderLoaded
+            assertEquals(itemB, stateAfterExport.selectedItem)
+            assertNull("Item B's savedUri must not be corrupted by Item A's export result", stateAfterExport.savedUri)
+            assertNull("Item B's savedMessage must not be corrupted by Item A's export result", stateAfterExport.savedMessage)
+            assertFalse(stateAfterExport.isSaveError)
+            assertFalse(stateAfterExport.isSaving)
+        } finally {
+            scenario.close()
         }
     }
 
