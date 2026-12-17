@@ -198,4 +198,17 @@
     <string name="smart_crop_preview_failure">The preview could not be shown. Your saved photo is still unchanged.</string>
     <string name="smart_crop_prepare_cropped_button">Prepare cropped photo</string>
     <string name="proof_cropped_notice">Comparison is unavailable because the image has been cropped.</string>
+    <string name="video_trim_studio_title">Video Trim Studio</string>
+    <string name="video_trim_preview_note">Trim preview only. Your selected range is not applied when preparing the video yet.</string>
+    <string name="video_trim_label_start">Start</string>
+    <string name="video_trim_label_end">End</string>
+    <string name="video_trim_label_selected">Selected</string>
+    <string name="video_trim_play">Play</string>
+    <string name="video_trim_pause">Pause</string>
+    <string name="video_trim_reset">Reset trim</string>
+    <string name="video_trim_close">Close Studio</string>
+    <string name="video_trim_open_button">Trim video</string>
+    <string name="video_trim_start_handle_cd">Trim start time: %1$s</string>
+    <string name="video_trim_end_handle_cd">Trim end time: %1$s</string>
+    <string name="video_trim_selected_duration_cd">Selected video duration: %1$s</string>
 </resources>
