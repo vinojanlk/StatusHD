@@ -110,40 +110,233 @@ class PhotoProcessor(private val context: Context) {
         sourceUri: Uri,
         mode: PhotoQualityMode,
         destination: PhotoDestination = PhotoDestination.Single,
+        cropRect: CropRect? = null,
         onProgress: (Int) -> Unit = {}
     ): PhotoProcessingResult = withContext(Dispatchers.IO) {
         var pendingUri: Uri? = null
-        var decodedBitmap: Bitmap? = null
+        var finalBitmapToEncode: Bitmap? = null
         val contentResolver = context.contentResolver
 
         try {
             onProgress(10)
-
-            val source = ImageDecoder.createSource(contentResolver, sourceUri)
 
             var targetW = 0
             var targetH = 0
 
             onProgress(40)
 
-            decodedBitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                if (!info.mimeType.equals("image/jpeg", ignoreCase = true)) {
-                    throw IllegalArgumentException("This version currently supports JPEG photos only.")
-                }
-                val srcW = info.size.width
-                val srcH = info.size.height
+            val isCropping = SmartCropGeometry.isEffectiveCrop(cropRect)
 
-                val targetSize = TargetSizeCalculator.calculate(srcW, srcH)
+            if (isCropping) {
+                var encW = 0
+                var encH = 0
+                var orientation = androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+
+                contentResolver.openInputStream(sourceUri)?.use { stream ->
+                    val exif = androidx.exifinterface.media.ExifInterface(stream)
+                    orientation = exif.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL)
+                }
+
+                contentResolver.openInputStream(sourceUri)?.use { stream ->
+                    val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeStream(stream, null, options)
+                    encW = options.outWidth
+                    encH = options.outHeight
+                }
+
+                val swapsDimensions = when (orientation) {
+                    androidx.exifinterface.media.ExifInterface.ORIENTATION_TRANSPOSE,
+                    androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90,
+                    androidx.exifinterface.media.ExifInterface.ORIENTATION_TRANSVERSE,
+                    androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> true
+                    else -> false
+                }
+
+                val logicalWidth = if (swapsDimensions) encH else encW
+                val logicalHeight = if (swapsDimensions) encW else encH
+
+                val logicalPixelCrop = SmartCropGeometry.toPixelCropRect(logicalWidth, logicalHeight, cropRect)
+                    ?: PixelCropRect(0, 0, logicalWidth, logicalHeight)
+
+                val targetSize = TargetSizeCalculator.calculate(logicalPixelCrop.width, logicalPixelCrop.height)
                 targetW = targetSize.width
                 targetH = targetSize.height
 
-                decoder.setTargetSize(targetW, targetH)
-                decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE)
-                decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+                val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                val policy = SmartCropDecodePolicy.calculate(
+                    encodedWidth = encW,
+                    encodedHeight = encH,
+                    exifOrientation = orientation,
+                    logicalCrop = cropRect!!,
+                    requestedOutputWidth = targetW,
+                    requestedOutputHeight = targetH,
+                    memoryClass = am.memoryClass,
+                    isLowRamDevice = am.isLowRamDevice
+                )
+
+                if (policy.strategy == DecodeStrategy.UNSUPPORTED) {
+                    throw IllegalArgumentException(policy.failureReason ?: "This photo is too large to crop safely on this device.")
+                }
+
+                var regionDecoded: Bitmap? = null
+
+                if (policy.strategy == DecodeStrategy.REGION_DECODE) {
+                    try {
+                        contentResolver.openInputStream(sourceUri)?.use { stream ->
+                            val regionDecoder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                android.graphics.BitmapRegionDecoder.newInstance(stream)
+                            } else {
+                                @Suppress("DEPRECATION")
+                                android.graphics.BitmapRegionDecoder.newInstance(stream, false)
+                            }
+
+                            val options = android.graphics.BitmapFactory.Options().apply {
+                                inSampleSize = policy.sampleSize
+                                inPreferredConfig = Bitmap.Config.ARGB_8888
+                            }
+
+                            val androidRect = android.graphics.Rect(
+                                policy.encodedCropRect!!.left,
+                                policy.encodedCropRect!!.top,
+                                policy.encodedCropRect!!.left + policy.encodedCropRect!!.width,
+                                policy.encodedCropRect!!.top + policy.encodedCropRect!!.height
+                            )
+                            regionDecoded = regionDecoder?.decodeRegion(androidRect, options)
+                            regionDecoder?.recycle()
+                        }
+                    } catch (e: Exception) {
+                        Log.e("PhotoProcessor", "BitmapRegionDecoder failed", e)
+                    }
+                }
+
+                if (regionDecoded == null) {
+                    val fallbackPolicy = SmartCropDecodePolicy.calculateBoundedFullDecode(
+                        encodedWidth = encW,
+                        encodedHeight = encH,
+                        encodedRect = policy.encodedCropRect ?: PixelCropRect(0, 0, encW, encH),
+                        targetWidth = targetW,
+                        targetHeight = targetH,
+                        memoryClass = am.memoryClass,
+                        isLowRamDevice = am.isLowRamDevice
+                    )
+
+                    if (fallbackPolicy.strategy == DecodeStrategy.UNSUPPORTED) {
+                        throw IllegalArgumentException(fallbackPolicy.failureReason ?: "This photo is too large to crop safely on this device.")
+                    }
+
+                    var fullBitmap: Bitmap? = null
+                    try {
+                        contentResolver.openInputStream(sourceUri)?.use { stream ->
+                            val options = android.graphics.BitmapFactory.Options().apply {
+                                inSampleSize = fallbackPolicy.sampleSize
+                                inPreferredConfig = Bitmap.Config.ARGB_8888
+                            }
+                            fullBitmap = android.graphics.BitmapFactory.decodeStream(stream, null, options)
+                        }
+
+                        if (fullBitmap == null) {
+                            throw IOException("Failed to decode image")
+                        }
+
+                        val cropRectToUse = fallbackPolicy.encodedCropRect!!
+                        val scaledCropRect = android.graphics.Rect(
+                            cropRectToUse.left / fallbackPolicy.sampleSize,
+                            cropRectToUse.top / fallbackPolicy.sampleSize,
+                            (cropRectToUse.left + cropRectToUse.width) / fallbackPolicy.sampleSize,
+                            (cropRectToUse.top + cropRectToUse.height) / fallbackPolicy.sampleSize
+                        )
+
+                        scaledCropRect.left = scaledCropRect.left.coerceIn(0, fullBitmap!!.width)
+                        scaledCropRect.top = scaledCropRect.top.coerceIn(0, fullBitmap!!.height)
+                        scaledCropRect.right = scaledCropRect.right.coerceIn(scaledCropRect.left, fullBitmap!!.width)
+                        scaledCropRect.bottom = scaledCropRect.bottom.coerceIn(scaledCropRect.top, fullBitmap!!.height)
+
+                        val safeW = scaledCropRect.width().coerceAtLeast(1).coerceAtMost(fullBitmap!!.width - scaledCropRect.left)
+                        val safeH = scaledCropRect.height().coerceAtLeast(1).coerceAtMost(fullBitmap!!.height - scaledCropRect.top)
+
+                        regionDecoded = Bitmap.createBitmap(
+                            fullBitmap!!,
+                            scaledCropRect.left,
+                            scaledCropRect.top,
+                            safeW,
+                            safeH
+                        )
+                    } finally {
+                        if (fullBitmap != null && fullBitmap != regionDecoded && !fullBitmap!!.isRecycled) {
+                            fullBitmap!!.recycle()
+                        }
+                    }
+                }
+
+                var orientedRegion: Bitmap? = null
+                try {
+                    val matrix = android.graphics.Matrix()
+                    when (orientation) {
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> {
+                            matrix.postRotate(180f)
+                            matrix.postScale(-1f, 1f)
+                        }
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_TRANSPOSE -> {
+                            matrix.postRotate(90f)
+                            matrix.postScale(-1f, 1f)
+                        }
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_TRANSVERSE -> {
+                            matrix.postRotate(-90f)
+                            matrix.postScale(-1f, 1f)
+                        }
+                        androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(-90f)
+                    }
+
+                    orientedRegion = if (!matrix.isIdentity) {
+                        Bitmap.createBitmap(regionDecoded!!, 0, 0, regionDecoded!!.width, regionDecoded!!.height, matrix, true)
+                    } else {
+                        regionDecoded
+                    }
+                } finally {
+                    if (regionDecoded != null && regionDecoded != orientedRegion && !regionDecoded!!.isRecycled) {
+                        regionDecoded!!.recycle()
+                    }
+                }
+
+                try {
+                    val outW = orientedRegion!!.width
+                    val outH = orientedRegion!!.height
+                    if (targetW < outW || targetH < outH) {
+                        finalBitmapToEncode = Bitmap.createScaledBitmap(orientedRegion, targetW, targetH, true)
+                    } else {
+                        finalBitmapToEncode = orientedRegion
+                        targetW = outW
+                        targetH = outH
+                    }
+                } finally {
+                    if (orientedRegion != null && orientedRegion != finalBitmapToEncode && !orientedRegion!!.isRecycled) {
+                        orientedRegion!!.recycle()
+                    }
+                }
+            } else {
+                val source = ImageDecoder.createSource(contentResolver, sourceUri)
+                finalBitmapToEncode = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    if (!info.mimeType.equals("image/jpeg", ignoreCase = true)) {
+                        throw IllegalArgumentException("This version currently supports JPEG photos only.")
+                    }
+                    val srcW = info.size.width
+                    val srcH = info.size.height
+
+                    val targetSize = TargetSizeCalculator.calculate(srcW, srcH)
+                    targetW = targetSize.width
+                    targetH = targetSize.height
+
+                    decoder.setTargetSize(targetW, targetH)
+                    decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE)
+                    decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+                }
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                decodedBitmap.setGainmap(null)
+                finalBitmapToEncode!!.setGainmap(null)
             }
 
             onProgress(70)
@@ -170,7 +363,7 @@ class PhotoProcessor(private val context: Context) {
                 ?: throw IOException("Failed to open MediaStore output stream")
 
             outputStream.use { stream ->
-                val success = decodedBitmap.compress(Bitmap.CompressFormat.JPEG, mode.quality, stream)
+                val success = finalBitmapToEncode.compress(Bitmap.CompressFormat.JPEG, mode.quality, stream)
                 stream.flush()
                 if (!success) {
                     throw IOException("Failed to compress bitmap to JPEG format")
@@ -229,7 +422,7 @@ class PhotoProcessor(private val context: Context) {
             }
             PhotoProcessingResult.Failure(failure)
         } finally {
-            decodedBitmap?.let {
+            finalBitmapToEncode?.let {
                 if (!it.isRecycled) {
                     it.recycle()
                 }

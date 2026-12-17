@@ -308,18 +308,31 @@ fun PhotoScreenContent(
                                             },
                                             label = "ImpactSummaryTransition"
                                         ) { option ->
-                                            val summaryText = if (option.noUpscaleApplied) {
-                                                "Original dimensions preserved"
-                                            } else {
-                                                "Original ${impactPreview!!.sourceWidth} × ${impactPreview!!.sourceHeight} → Prepared ${option.outputWidth} × ${option.outputHeight}"
+                                            Column(modifier = Modifier.fillMaxWidth()) {
+                                                val summaryText = if (option.noUpscaleApplied) {
+                                                    "Original dimensions preserved"
+                                                } else {
+                                                    "Original ${impactPreview!!.sourceWidth} × ${impactPreview!!.sourceHeight} → Prepared ${option.outputWidth} × ${option.outputHeight}"
+                                                }
+                                                Text(
+                                                    text = summaryText,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                                    textAlign = TextAlign.Center
+                                                )
+
+                                                if (smartCropState.cropState != null && com.techwin.statushd.SmartCropGeometry.isEffectiveCrop(smartCropState.cropState!!.normalizedCrop)) {
+                                                    Spacer(Modifier.height(4.dp))
+                                                    Text(
+                                                        text = "Active crop applied",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        textAlign = TextAlign.Center
+                                                    )
+                                                }
                                             }
-                                            Text(
-                                                text = summaryText,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                                                textAlign = TextAlign.Center
-                                            )
                                         }
                                     }
                                 } else {
@@ -617,6 +630,7 @@ fun PhotoScreenContent(
                 },
                 onMoveStep = { direction -> viewModel.moveSmartCropByStep(direction) },
                 onReset = { viewModel.resetSmartCrop() },
+                onPrepareCropped = { viewModel.prepareCroppedPhoto() },
                 reducedMotion = reducedMotion
             )
         }

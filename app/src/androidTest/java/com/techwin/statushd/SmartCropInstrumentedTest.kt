@@ -669,6 +669,7 @@ class SmartCropInstrumentedTest {
                                             cropState = SmartCropGeometry.reset(cropState.cropState!!)
                                         )
                                     },
+                                    onPrepareCropped = {},
                                     reducedMotion = true
                                 )
                             }
@@ -1027,6 +1028,7 @@ class SmartCropInstrumentedTest {
                                 onDragDelta = { _, _, _, _ -> },
                                 onMoveStep = {},
                                 onReset = {},
+                                onPrepareCropped = {},
                                 reducedMotion = true
                             )
                         }
@@ -1092,6 +1094,7 @@ class SmartCropInstrumentedTest {
                             onDragDelta = { _, _, _, _ -> },
                             onMoveStep = {},
                             onReset = {},
+                            onPrepareCropped = {},
                             reducedMotion = true
                         )
                     }

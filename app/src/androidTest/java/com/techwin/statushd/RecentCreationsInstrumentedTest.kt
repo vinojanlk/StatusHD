@@ -580,7 +580,7 @@ class RecentCreationsInstrumentedTest {
             override suspend fun inspectSource(uri: Uri): com.techwin.statushd.PhotoInspectionResult {
                 return com.techwin.statushd.PhotoInspectionResult.Success(uri, "Synthetic_Photo.jpg", 1080, 1920, 150_000L)
             }
-            override suspend fun preparePhoto(sourceUri: Uri, mode: com.techwin.statushd.PhotoQualityMode, destination: com.techwin.statushd.PhotoDestination, onProgress: (Int) -> Unit): com.techwin.statushd.PhotoProcessingResult {
+            override suspend fun preparePhoto(sourceUri: Uri, mode: com.techwin.statushd.PhotoQualityMode, destination: com.techwin.statushd.PhotoDestination, cropRect: com.techwin.statushd.CropRect?, onProgress: (Int) -> Unit): com.techwin.statushd.PhotoProcessingResult {
                 onProgress(100)
                 return com.techwin.statushd.PhotoProcessingResult.Success(outputUri, 1080, 1920, 150_000L)
             }
