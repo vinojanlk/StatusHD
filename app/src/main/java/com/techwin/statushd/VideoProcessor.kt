@@ -26,6 +26,9 @@ object VideoProcessor {
         bitrateKbps: Int,
         splitTimeSec: Int,
         preserveOriginal: Boolean,
+        trimEnabled: Boolean = false,
+        trimStartMs: Long = 0L,
+        trimEndMs: Long = 0L,
         progressCallback: (Int) -> Unit
     ): ProcessingResult = withContext(Dispatchers.IO) {
         val cacheDir = context.cacheDir
@@ -42,13 +45,25 @@ object VideoProcessor {
                 }
             } ?: return@withContext ProcessingResult(false, emptyList(), "Failed to read input video.")
 
-            val durationSeconds = durationMs / 1000.0
+            val isTrimActive = trimEnabled && VideoTrimPolicy.validate(trimStartMs, trimEndMs, durationMs) == VideoTrimValidation.VALID
+            val effectiveDurationMs = if (isTrimActive) trimEndMs - trimStartMs else durationMs
+
+            val durationSeconds = effectiveDurationMs / 1000.0
             if (durationSeconds <= 0) {
                 return@withContext ProcessingResult(false, emptyList(), "Invalid video duration.")
             }
 
             val outPattern = File(cacheDir, "output_%03d.mp4").absolutePath
-            val command = mutableListOf("-y", "-i", inputFile.absolutePath)
+            val command = mutableListOf("-y")
+
+            if (isTrimActive) {
+                val startSec = String.format(java.util.Locale.US, "%.3f", trimStartMs / 1000.0)
+                val trimDurationSec = String.format(java.util.Locale.US, "%.3f", effectiveDurationMs / 1000.0)
+                command.addAll(listOf("-ss", startSec, "-i", inputFile.absolutePath, "-t", trimDurationSec))
+            } else {
+                command.add("-i")
+                command.add(inputFile.absolutePath)
+            }
 
             if (preserveOriginal) {
                 command.addAll(arrayOf("-c", "copy"))
@@ -109,8 +124,8 @@ object VideoProcessor {
                     Log.d(TAG, "FFmpeg Log: ${log.message}")
                 }, { statistics ->
                     val timeInMilliseconds = statistics.time.toLong()
-                    if (timeInMilliseconds > 0) {
-                        val progress = ((timeInMilliseconds.toDouble() / durationMs.toDouble()) * 100).toInt()
+                    if (timeInMilliseconds > 0 && effectiveDurationMs > 0L) {
+                        val progress = ((timeInMilliseconds.toDouble() / effectiveDurationMs.toDouble()) * 100).toInt()
                         val clampedProgress = progress.coerceIn(0, 99)
                         if (clampedProgress > lastProgress) {
                             lastProgress = clampedProgress

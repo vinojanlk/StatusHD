@@ -45,6 +45,16 @@ class VideoWorker(
             val bitrateKbps = inputData.getInt("bitrateKbps", 3600)
             val splitTimeSec = inputData.getInt("splitTimeSec", 30)
             val preserveOriginal = inputData.getBoolean("preserveOriginal", false)
+            val trimEnabled = inputData.getBoolean("trimEnabled", false)
+            val trimStartMs = inputData.getLong("trimStartMs", 0L)
+            val trimEndMs = inputData.getLong("trimEndMs", 0L)
+
+            if (trimEnabled) {
+                val validation = VideoTrimPolicy.validate(trimStartMs, trimEndMs, durationMs)
+                if (validation != VideoTrimValidation.VALID) {
+                    return Result.failure(workDataOf(KEY_ERROR_MESSAGE to "Invalid trim range"))
+                }
+            }
 
             val displayName = inputData.getString("displayName")
                 ?: "HD_Status_${System.currentTimeMillis()}.mp4"
@@ -55,21 +65,32 @@ class VideoWorker(
             var lastProgress = -1
 
             val result = VideoProcessor.processVideo(
-                context, uri, durationMs, isPortrait, modeName, bitrateKbps, splitTimeSec, preserveOriginal
-            ) { progress ->
-                val now = System.currentTimeMillis()
-                if (progress != lastProgress && (now - lastNotificationTime >= 300 || progress == 100)) {
-                    lastProgress = progress
-                    lastNotificationTime = now
-                    setProgressAsync(workDataOf("progress" to progress))
-                    try {
-                        val notification = buildProcessingNotification(progress)
-                        setForegroundAsync(createForegroundInfo(NOTIFICATION_ID, notification))
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Failed to update notification", e)
+                context = context,
+                inputUri = uri,
+                durationMs = durationMs,
+                isPortrait = isPortrait,
+                modeName = modeName,
+                bitrateKbps = bitrateKbps,
+                splitTimeSec = splitTimeSec,
+                preserveOriginal = preserveOriginal,
+                trimEnabled = trimEnabled,
+                trimStartMs = trimStartMs,
+                trimEndMs = trimEndMs,
+                progressCallback = { progress ->
+                    val now = System.currentTimeMillis()
+                    if (progress != lastProgress && (now - lastNotificationTime >= 300 || progress == 100)) {
+                        lastProgress = progress
+                        lastNotificationTime = now
+                        setProgressAsync(workDataOf("progress" to progress))
+                        try {
+                            val notification = buildProcessingNotification(progress)
+                            setForegroundAsync(createForegroundInfo(NOTIFICATION_ID, notification))
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Failed to update notification", e)
+                        }
                     }
                 }
-            }
+            )
 
             if (result.success && result.outputFiles.isNotEmpty()) {
                 val savedUris = mutableListOf<String>()

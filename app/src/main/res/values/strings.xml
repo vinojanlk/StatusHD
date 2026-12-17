@@ -208,6 +208,9 @@
     <string name="video_trim_reset">Reset trim</string>
     <string name="video_trim_close">Close Studio</string>
     <string name="video_trim_open_button">Trim video</string>
+    <string name="video_trim_prepare_button">Prepare selected portion</string>
+    <string name="video_trim_range_summary">Selected range: %1$s–%2$s</string>
+    <string name="video_trim_duration_summary">Duration: %1$s</string>
     <string name="video_trim_start_handle_cd">Trim start time: %1$s</string>
     <string name="video_trim_end_handle_cd">Trim end time: %1$s</string>
     <string name="video_trim_selected_duration_cd">Selected video duration: %1$s</string>
