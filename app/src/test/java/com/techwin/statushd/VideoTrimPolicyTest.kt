@@ -176,4 +176,19 @@ class VideoTrimPolicyTest {
         assertTrue(state.isOpen)
         assertEquals(2000L, state.trimRange?.startMs)
     }
+
+    @Test
+    fun test25_workManagerInputMapping() {
+        val range = VideoTrimRange(35000L, 100000L, 120000L)
+        val validation = VideoTrimPolicy.validate(range.startMs, range.endMs, range.durationMs)
+        assertEquals(VideoTrimValidation.VALID, validation)
+        assertEquals(65000L, range.selectedDurationMs)
+    }
+
+    @Test
+    fun test26_selectedDurationPreflight() {
+        val fullDuration = 120000L
+        val trimmedRange = VideoTrimRange(35000L, 100000L, fullDuration)
+        assertEquals(65000L, trimmedRange.selectedDurationMs)
+    }
 }

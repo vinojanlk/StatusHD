@@ -99,6 +99,7 @@ fun VideoTrimStudio(
     onAdjustStart: (Long) -> Unit,
     onAdjustEnd: (Long) -> Unit,
     onResetTrim: () -> Unit,
+    onPrepareTrimmed: () -> Unit,
     reducedMotion: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -242,6 +243,8 @@ fun VideoTrimStudio(
         currentPosMs = 0L
     }
 
+    val isTrimActive = startMs > 0L || endMs < durationMs
+
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -286,8 +289,6 @@ fun VideoTrimStudio(
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            StudioNoteBanner()
-
                             TrimInfoCard(
                                 startMs = startMs,
                                 endMs = endMs,
@@ -304,8 +305,16 @@ fun VideoTrimStudio(
 
                             ActionControlsRow(
                                 isPlaying = isPlaying,
+                                isTrimActive = isTrimActive,
                                 onTogglePlayPause = togglePlayPause,
                                 onResetTrim = handleReset,
+                                onPrepareTrimmed = {
+                                    if (isPlaying) {
+                                        mediaPlayer?.pause()
+                                        isPlaying = false
+                                    }
+                                    onPrepareTrimmed()
+                                },
                                 onClose = onClose
                             )
                         }
@@ -332,8 +341,6 @@ fun VideoTrimStudio(
                             .background(Color.Black)
                     )
 
-                    StudioNoteBanner()
-
                     TrimInfoCard(
                         startMs = startMs,
                         endMs = endMs,
@@ -350,8 +357,16 @@ fun VideoTrimStudio(
 
                     ActionControlsRow(
                         isPlaying = isPlaying,
+                        isTrimActive = isTrimActive,
                         onTogglePlayPause = togglePlayPause,
                         onResetTrim = handleReset,
+                        onPrepareTrimmed = {
+                            if (isPlaying) {
+                                mediaPlayer?.pause()
+                                isPlaying = false
+                            }
+                            onPrepareTrimmed()
+                        },
                         onClose = onClose
                     )
 
@@ -433,33 +448,7 @@ private fun VideoPreviewSurface(
     }
 }
 
-@Composable
-private fun StudioNoteBanner() {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Icon(
-                imageVector = Icons.Default.Info,
-                contentDescription = null,
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .size(20.dp)
-            )
-            Text(
-                text = stringResource(R.string.video_trim_preview_note),
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-    }
-}
+
 
 @Composable
 private fun TrimInfoCard(
@@ -685,14 +674,36 @@ private fun VideoTrimRangeControl(
 @Composable
 private fun ActionControlsRow(
     isPlaying: Boolean,
+    isTrimActive: Boolean,
     onTogglePlayPause: () -> Unit,
     onResetTrim: () -> Unit,
+    onPrepareTrimmed: () -> Unit,
     onClose: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (isTrimActive) {
+            Button(
+                onClick = onPrepareTrimmed,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Text(
+                    text = stringResource(R.string.video_trim_prepare_button),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)

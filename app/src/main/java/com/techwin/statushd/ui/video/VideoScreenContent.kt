@@ -141,15 +141,22 @@ fun VideoScreenContent(
     val isSuccess = uiState.completedUris.isNotEmpty() || videoPartSetState !is VideoPartSetUiState.Idle
     val showPersistentBar = hasSelection && !isProcessing && !isSuccess
 
-    val expectedParts = VideoSharingHelper.calculatePartCount(uiState.durationMs, uiState.selectedMode.splitTime)
+    val trimRange = trimStudioState.trimRange
+    val isTrimActive = trimRange != null &&
+        com.techwin.statushd.VideoTrimPolicy.validate(trimRange.startMs, trimRange.endMs, uiState.durationMs) == com.techwin.statushd.VideoTrimValidation.VALID &&
+        (trimRange.startMs > 0L || trimRange.endMs < uiState.durationMs)
+    val effectiveDurationMs = trimRange?.takeIf { isTrimActive }?.selectedDurationMs ?: uiState.durationMs
+    val effectiveSeconds = effectiveDurationMs / 1000L
+
+    val expectedParts = VideoSharingHelper.calculatePartCount(effectiveDurationMs, uiState.selectedMode.splitTime)
     val selectedBadge = if (uiState.selectedMode == QualityMode.FULL_HD) "1080p" else "720p"
     val dockSubtitle = buildString {
         if (uiState.width > 0 && uiState.height > 0) {
             append("${uiState.width} × ${uiState.height}")
         }
-        if (uiState.durationMs > 0) {
+        if (effectiveSeconds > 0L) {
             if (isNotEmpty()) append(" • ")
-            append("${uiState.durationMs / 1000}s")
+            append("${effectiveSeconds}s")
         }
         if (expectedParts > 0) {
             if (isNotEmpty()) append(" • ")
@@ -166,7 +173,7 @@ fun VideoScreenContent(
                 title = "Selected Video",
                 subtitle = dockSubtitle,
                 modeBadge = selectedBadge,
-                actionLabel = "Prepare video",
+                actionLabel = if (isTrimActive) stringResource(R.string.video_trim_prepare_button) else "Prepare video",
                 actionEnabled = !isCheckingStorage,
                 onActionClick = { viewModel.startProcessing() },
                 bottomPadding = paddingValues.calculateBottomPadding(),
@@ -527,6 +534,10 @@ fun VideoScreenContent(
                 onAdjustStart = { newStart -> viewModel.adjustTrimStart(newStart) },
                 onAdjustEnd = { newEnd -> viewModel.adjustTrimEnd(newEnd) },
                 onResetTrim = { viewModel.resetTrimRange() },
+                onPrepareTrimmed = {
+                    viewModel.closeTrimStudio()
+                    viewModel.startProcessing()
+                },
                 reducedMotion = reducedMotion
             )
         }

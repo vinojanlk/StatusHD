@@ -81,7 +81,21 @@ interface VideoWorkScheduler {
         isPortrait: Boolean,
         mode: QualityMode,
         preserveOriginal: Boolean
-    )
+    ) {
+        enqueueUniqueWork(inputUri, durationMs, isPortrait, mode, preserveOriginal, false, 0L, 0L)
+    }
+    fun enqueueUniqueWork(
+        inputUri: Uri,
+        durationMs: Long,
+        isPortrait: Boolean,
+        mode: QualityMode,
+        preserveOriginal: Boolean,
+        trimEnabled: Boolean,
+        trimStartMs: Long,
+        trimEndMs: Long
+    ) {
+        enqueueUniqueWork(inputUri, durationMs, isPortrait, mode, preserveOriginal)
+    }
     fun cancelUniqueWork()
 }
 
@@ -96,7 +110,10 @@ private class WorkManagerVideoWorkScheduler(
         durationMs: Long,
         isPortrait: Boolean,
         mode: QualityMode,
-        preserveOriginal: Boolean
+        preserveOriginal: Boolean,
+        trimEnabled: Boolean,
+        trimStartMs: Long,
+        trimEndMs: Long
     ) {
         val data = Data.Builder()
             .putString("inputUri", inputUri.toString())
@@ -106,6 +123,9 @@ private class WorkManagerVideoWorkScheduler(
             .putInt("bitrateKbps", mode.bitRateKbps)
             .putInt("splitTimeSec", mode.splitTime)
             .putBoolean("preserveOriginal", preserveOriginal)
+            .putBoolean("trimEnabled", trimEnabled)
+            .putLong("trimStartMs", trimStartMs)
+            .putLong("trimEndMs", trimEndMs)
             .build()
 
         val request = OneTimeWorkRequestBuilder<VideoWorker>()
@@ -423,9 +443,16 @@ class VideoViewModel @JvmOverloads constructor(
         if (!VideoSharingHelper.canStartVideoProcessing(currentState)) return
         val uri = currentState.selectedVideoUri ?: return
 
+        val trimRange = _trimStudioState.value.trimRange
+        val isTrimActive = trimRange != null &&
+            VideoTrimPolicy.validate(trimRange.startMs, trimRange.endMs, currentState.durationMs) == VideoTrimValidation.VALID &&
+            (trimRange.startMs > 0L || trimRange.endMs < currentState.durationMs)
+
+        val effectiveDurationMs = if (isTrimActive) trimRange!!.selectedDurationMs else currentState.durationMs
+
         preflightCoordinator.requestStart(
             uriString = uri.toString(),
-            durationMs = currentState.durationMs,
+            durationMs = effectiveDurationMs,
             width = currentState.width,
             height = currentState.height,
             sourceBitrateKbps = currentState.bitrateKbps,
@@ -435,7 +462,12 @@ class VideoViewModel @JvmOverloads constructor(
             onProceed = {
                 val latest = _uiState.value
                 if (VideoSharingHelper.canStartVideoProcessing(latest)) {
-                    enqueueVideoWork(latest)
+                    enqueueVideoWork(
+                        currentState = latest,
+                        trimEnabled = isTrimActive,
+                        trimStartMs = trimRange?.startMs ?: 0L,
+                        trimEndMs = trimRange?.endMs ?: 0L
+                    )
                 }
             }
         )
@@ -449,7 +481,12 @@ class VideoViewModel @JvmOverloads constructor(
         preflightCoordinator.dismissStoragePrompt()
     }
 
-    private fun enqueueVideoWork(currentState: UiState) {
+    private fun enqueueVideoWork(
+        currentState: UiState,
+        trimEnabled: Boolean = false,
+        trimStartMs: Long = 0L,
+        trimEndMs: Long = 0L
+    ) {
         val uri = currentState.selectedVideoUri ?: return
 
         dismissedSuccessWorkId = null
@@ -459,10 +496,12 @@ class VideoViewModel @JvmOverloads constructor(
         _videoPartSetState.value = VideoPartSetUiState.Idle
         _uiState.update { it.copy(isProcessing = true, progress = 0, error = null, completedUris = emptyList()) }
 
+        val effectiveDuration = if (trimEnabled && trimEndMs > trimStartMs) (trimEndMs - trimStartMs) else currentState.durationMs
+
         val preserveOriginal = StorageEstimatePolicy.isPreserveOriginal(
             VideoEstimateInput(
                 sourceSizeBytes = null,
-                durationMs = currentState.durationMs,
+                durationMs = effectiveDuration,
                 width = currentState.width,
                 height = currentState.height,
                 sourceBitrateKbps = currentState.bitrateKbps,
@@ -473,10 +512,13 @@ class VideoViewModel @JvmOverloads constructor(
 
         workScheduler.enqueueUniqueWork(
             inputUri = uri,
-            durationMs = currentState.durationMs,
+            durationMs = effectiveDuration,
             isPortrait = currentState.isPortrait,
             mode = currentState.selectedMode,
-            preserveOriginal = preserveOriginal
+            preserveOriginal = preserveOriginal,
+            trimEnabled = trimEnabled,
+            trimStartMs = trimStartMs,
+            trimEndMs = trimEndMs
         )
     }
 
