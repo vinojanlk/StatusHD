@@ -34,6 +34,13 @@ data class CropPixelDimensions(
     val height: Int
 )
 
+data class PixelCropRect(
+    val left: Int,
+    val top: Int,
+    val width: Int,
+    val height: Int
+)
+
 data class CropMovementAvailability(
     val canMoveLeft: Boolean,
     val canMoveRight: Boolean,

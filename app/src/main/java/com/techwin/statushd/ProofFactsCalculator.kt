@@ -37,6 +37,15 @@ object ProofFactsCalculator {
             outputLarger = false
         }
 
+        var isCropped = false
+        if (validSourceWidth != null && validSourceHeight != null && validOutputWidth != null && validOutputHeight != null) {
+            val sourceAspect = validSourceWidth.toDouble() / validSourceHeight.toDouble()
+            val outputAspect = validOutputWidth.toDouble() / validOutputHeight.toDouble()
+            if (abs(sourceAspect - outputAspect) > 0.02) {
+                isCropped = true
+            }
+        }
+
         return ProofFacts(
             sourceWidth = validSourceWidth,
             sourceHeight = validSourceHeight,
@@ -47,7 +56,8 @@ object ProofFactsCalculator {
             modeLabel = modeLabel,
             differenceBytes = differenceBytes,
             differencePercent = differencePercent,
-            outputLarger = outputLarger
+            outputLarger = outputLarger,
+            isCropped = isCropped
         )
     }
 }

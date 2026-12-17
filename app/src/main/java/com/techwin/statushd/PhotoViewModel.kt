@@ -66,6 +66,7 @@ interface PhotoProcessorGateway {
         sourceUri: Uri,
         mode: PhotoQualityMode,
         destination: PhotoDestination,
+        cropRect: CropRect? = null,
         onProgress: (Int) -> Unit
     ): PhotoProcessingResult
 }
@@ -80,12 +81,14 @@ private class DefaultPhotoProcessorGateway(
         sourceUri: Uri,
         mode: PhotoQualityMode,
         destination: PhotoDestination,
+        cropRect: CropRect?,
         onProgress: (Int) -> Unit
     ): PhotoProcessingResult =
         processor.preparePhoto(
             sourceUri = sourceUri,
             mode = mode,
             destination = destination,
+            cropRect = cropRect,
             onProgress = onProgress
         )
 }
@@ -109,11 +112,10 @@ class PhotoViewModel @JvmOverloads constructor(
     private val _smartCropState = MutableStateFlow(SmartCropUiState())
     val smartCropState: StateFlow<SmartCropUiState> = _smartCropState.asStateFlow()
 
-    val impactPreview: StateFlow<ModeImpactPreview?> = uiState
-        .map { state ->
+    val impactPreview: StateFlow<ModeImpactPreview?> = kotlinx.coroutines.flow.combine(uiState, smartCropState) { state, crop ->
             if (state is PhotoUiState.Selected && state.inputWidth > 0 && state.inputHeight > 0) {
                 try {
-                    ModeImpactPreviewPolicy.calculate(state.inputWidth, state.inputHeight)
+                    ModeImpactPreviewPolicy.calculate(state.inputWidth, state.inputHeight, crop.cropState?.normalizedCrop)
                 } catch (_: Exception) {
                     null
                 }
@@ -210,7 +212,61 @@ class PhotoViewModel @JvmOverloads constructor(
             },
             onProceed = {
                 val latest = _uiState.value as? PhotoUiState.Selected ?: return@requestStart
-                launchPhotoProcessing(latest)
+                launchPhotoProcessing(latest, null)
+            }
+        )
+    }
+
+    fun prepareCroppedPhoto() {
+        val currentState = _uiState.value
+        if (currentState !is PhotoUiState.Saved) return
+        val originalSelectedState = lastSelectedState ?: return
+        val cropState = _smartCropState.value.cropState ?: return
+        val cropRect = cropState.normalizedCrop
+
+        if (!SmartCropGeometry.isEffectiveCrop(cropRect)) {
+            closeSmartCrop()
+            return
+        }
+
+        if (currentJob?.isActive == true || preflightGate.isChecking.value) return
+
+        closeSmartCrop()
+
+        // Return to Selected state temporarily to show progress
+        _uiState.value = originalSelectedState
+
+        preflightGate.requestStart(
+            canStart = {
+                val latest = _uiState.value
+                latest is PhotoUiState.Selected && currentJob?.isActive != true
+            },
+            estimateRequired = {
+                val queriedSize = sourceSizeProvider.querySizeBytes(originalSelectedState.uri.toString())
+                val effectiveSourceSize = queriedSize ?: originalSelectedState.inputSize.takeIf { it > 0L }
+
+                // For StorageEstimatePolicy, we need the cropped pixel dimensions
+                val pixelCrop = SmartCropGeometry.toPixelCropRect(
+                    originalSelectedState.inputWidth,
+                    originalSelectedState.inputHeight,
+                    cropRect
+                )
+
+                val croppedW = pixelCrop?.width ?: originalSelectedState.inputWidth
+                val croppedH = pixelCrop?.height ?: originalSelectedState.inputHeight
+
+                StorageEstimatePolicy.estimateSinglePhoto(
+                    input = PhotoEstimateInput(
+                        sourceSizeBytes = effectiveSourceSize,
+                        width = croppedW,
+                        height = croppedH
+                    ),
+                    mode = originalSelectedState.mode
+                )
+            },
+            onProceed = {
+                val latest = _uiState.value as? PhotoUiState.Selected ?: return@requestStart
+                launchPhotoProcessing(latest, cropRect)
             }
         )
     }
@@ -223,7 +279,7 @@ class PhotoViewModel @JvmOverloads constructor(
         preflightGate.dismissPrompt()
     }
 
-    private fun launchPhotoProcessing(selectedState: PhotoUiState.Selected) {
+    private fun launchPhotoProcessing(selectedState: PhotoUiState.Selected, cropRect: CropRect?) {
         if (!PhotoStateReducer.canStartProcessing(selectedState, currentJob?.isActive == true)) return
         _uiState.value = PhotoUiState.Processing(0)
 
@@ -237,6 +293,7 @@ class PhotoViewModel @JvmOverloads constructor(
                     sourceUri = uri,
                     mode = mode,
                     destination = PhotoDestination.Single,
+                    cropRect = cropRect,
                     onProgress = { progress ->
                         if (progress >= 70) {
                             _uiState.value = PhotoUiState.Saving

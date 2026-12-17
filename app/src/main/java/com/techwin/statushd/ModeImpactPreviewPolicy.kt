@@ -3,21 +3,26 @@ package com.techwin.statushd
 object ModeImpactPreviewPolicy {
     fun calculate(
         sourceWidth: Int,
-        sourceHeight: Int
+        sourceHeight: Int,
+        cropRect: CropRect? = null
     ): ModeImpactPreview {
         require(sourceWidth > 0 && sourceHeight > 0) { "Dimensions must be positive" }
 
-        val targetSize = TargetSizeCalculator.calculate(sourceWidth, sourceHeight)
+        val pixelCrop = SmartCropGeometry.toPixelCropRect(sourceWidth, sourceHeight, cropRect)
+        val w = pixelCrop?.width ?: sourceWidth
+        val h = pixelCrop?.height ?: sourceHeight
+
+        val targetSize = TargetSizeCalculator.calculate(w, h)
 
         val orientation = when {
-            sourceWidth > sourceHeight -> PhotoOrientation.LANDSCAPE
-            sourceWidth < sourceHeight -> PhotoOrientation.PORTRAIT
+            w > h -> PhotoOrientation.LANDSCAPE
+            w < h -> PhotoOrientation.PORTRAIT
             else -> PhotoOrientation.SQUARE
         }
 
         val options = PhotoQualityMode.entries.map { mode ->
-            val changesDimensions = (sourceWidth != targetSize.width) || (sourceHeight != targetSize.height)
-            val noUpscaleApplied = !changesDimensions
+            val changesDimensions = (w != targetSize.width) || (h != targetSize.height) || pixelCrop != null
+            val noUpscaleApplied = (targetSize.width == w) && (targetSize.height == h)
 
             ModeImpactOption(
                 mode = mode,

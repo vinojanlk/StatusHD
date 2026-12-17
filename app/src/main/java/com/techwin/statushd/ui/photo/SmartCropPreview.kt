@@ -117,6 +117,7 @@ fun SmartCropPreview(
     onDragDelta: (deltaViewportXPx: Float, deltaViewportYPx: Float, fittedViewportWidthPx: Float, fittedViewportHeightPx: Float) -> Unit,
     onMoveStep: (CropMoveDirection) -> Unit,
     onReset: () -> Unit,
+    onPrepareCropped: () -> Unit,
     reducedMotion: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -247,7 +248,8 @@ fun SmartCropPreview(
                                     onReset = {
                                         transitionTrigger = CropTransitionTrigger.RESET
                                         onReset()
-                                    }
+                                    },
+                                    onPrepareCropped = onPrepareCropped
                                 )
                             }
                         }
@@ -303,10 +305,11 @@ fun SmartCropPreview(
                             onReset = {
                                 transitionTrigger = CropTransitionTrigger.RESET
                                 onReset()
-                            }
+                            },
+                            onPrepareCropped = onPrepareCropped
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
                     }
                 }
             }
@@ -667,8 +670,16 @@ private fun SmartCropControlsColumn(
     movementAvailability: CropMovementAvailability,
     onSelectRatio: (CropAspectRatio) -> Unit,
     onMoveStep: (CropMoveDirection) -> Unit,
-    onReset: () -> Unit
+    onReset: () -> Unit,
+    onPrepareCropped: () -> Unit
 ) {
+    androidx.compose.material3.Button(
+        onClick = onPrepareCropped,
+        modifier = Modifier.fillMaxWidth().height(56.dp)
+    ) {
+        Text(stringResource(R.string.smart_crop_prepare_cropped_button))
+    }
+
     CropAspectRatioSelector(
         selectedRatio = cropState.selectedRatio,
         onSelectRatio = onSelectRatio

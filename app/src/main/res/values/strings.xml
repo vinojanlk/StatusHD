@@ -196,4 +196,6 @@
     <string name="smart_crop_loading_preview">Loading preview</string>
     <string name="smart_crop_preview_unavailable">The prepared photo cannot be found. It may have been moved or deleted.</string>
     <string name="smart_crop_preview_failure">The preview could not be shown. Your saved photo is still unchanged.</string>
+    <string name="smart_crop_prepare_cropped_button">Prepare cropped photo</string>
+    <string name="proof_cropped_notice">Comparison is unavailable because the image has been cropped.</string>
 </resources>

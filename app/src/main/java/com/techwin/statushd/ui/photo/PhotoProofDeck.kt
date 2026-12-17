@@ -322,6 +322,7 @@ fun PhotoProofDeck(
                         selectedMode = effectiveMode,
                         sourceAvailable = effectiveSourceAvailable,
                         outputAvailable = effectiveOutputAvailable,
+                        isCropped = effectiveFacts?.isCropped == true,
                         onSelectMode = onSelectViewMode
                     )
 
@@ -329,7 +330,8 @@ fun PhotoProofDeck(
                         sourceAvailable = effectiveSourceAvailable,
                         outputAvailable = effectiveOutputAvailable,
                         sourceStatus = sourceStatus,
-                        outputStatus = outputStatus
+                        outputStatus = outputStatus,
+                        isCropped = effectiveFacts?.isCropped == true
                     )
 
                     ProofFactsPanel(
@@ -643,6 +645,7 @@ private fun ProofModeSegmentedControls(
     selectedMode: ProofViewMode,
     sourceAvailable: Boolean,
     outputAvailable: Boolean,
+    isCropped: Boolean = false,
     onSelectMode: (ProofViewMode) -> Unit
 ) {
     val options = listOf(
@@ -662,7 +665,7 @@ private fun ProofModeSegmentedControls(
         options.forEach { (mode, label) ->
             val isSelected = selectedMode == mode
             val isEnabled = when (mode) {
-                ProofViewMode.ORIGINAL, ProofViewMode.SPLIT -> sourceAvailable && outputAvailable
+                ProofViewMode.ORIGINAL, ProofViewMode.SPLIT -> sourceAvailable && outputAvailable && !isCropped
                 ProofViewMode.PREPARED -> outputAvailable
             }
 
@@ -709,13 +712,15 @@ private fun ProofFallbackBanner(
     sourceAvailable: Boolean,
     outputAvailable: Boolean,
     sourceStatus: PreviewLoadStatus,
-    outputStatus: PreviewLoadStatus
+    outputStatus: PreviewLoadStatus,
+    isCropped: Boolean = false
 ) {
     val message = when {
         !outputAvailable -> stringResource(R.string.proof_output_unavailable)
         outputStatus == PreviewLoadStatus.DECODE_FAILED -> stringResource(R.string.proof_preview_failure)
         !sourceAvailable -> stringResource(R.string.proof_source_unavailable)
         sourceStatus == PreviewLoadStatus.DECODE_FAILED -> stringResource(R.string.proof_preview_failure)
+        isCropped -> stringResource(R.string.proof_cropped_notice)
         else -> null
     } ?: return
 

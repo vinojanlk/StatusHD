@@ -16,7 +16,8 @@ data class ProofFacts(
     val modeLabel: String,
     val differenceBytes: Long?,
     val differencePercent: Int?,
-    val outputLarger: Boolean
+    val outputLarger: Boolean,
+    val isCropped: Boolean = false
 )
 
 data class PhotoProofUiState(

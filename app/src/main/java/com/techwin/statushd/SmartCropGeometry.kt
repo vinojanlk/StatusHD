@@ -387,6 +387,38 @@ object SmartCropGeometry {
             crop.top < crop.bottom
     }
 
+    fun isEffectiveCrop(cropRect: CropRect?): Boolean {
+        if (cropRect == null) return false
+        if (!isWithinValidBounds(cropRect)) return false
+        val isOriginal = abs(cropRect.left - 0.0) <= EPSILON &&
+                         abs(cropRect.top - 0.0) <= EPSILON &&
+                         abs(cropRect.right - 1.0) <= EPSILON &&
+                         abs(cropRect.bottom - 1.0) <= EPSILON
+        return !isOriginal
+    }
+
+    fun toPixelCropRect(sourceWidth: Int, sourceHeight: Int, cropRect: CropRect?): PixelCropRect? {
+        if (sourceWidth <= 0 || sourceHeight <= 0) return null
+        if (!isEffectiveCrop(cropRect)) return null
+
+        val clampedLeft = cropRect!!.left.coerceIn(0.0, 1.0)
+        val clampedTop = cropRect.top.coerceIn(0.0, 1.0)
+        val clampedRight = cropRect.right.coerceIn(0.0, 1.0)
+        val clampedBottom = cropRect.bottom.coerceIn(0.0, 1.0)
+
+        val widthNorm = clampedRight - clampedLeft
+        val heightNorm = clampedBottom - clampedTop
+
+        if (widthNorm <= EPSILON || heightNorm <= EPSILON) return null
+
+        val leftPx = (clampedLeft * sourceWidth).roundToInt().coerceIn(0, sourceWidth - 1)
+        val topPx = (clampedTop * sourceHeight).roundToInt().coerceIn(0, sourceHeight - 1)
+        val widthPx = (widthNorm * sourceWidth).roundToInt().coerceIn(1, sourceWidth - leftPx)
+        val heightPx = (heightNorm * sourceHeight).roundToInt().coerceIn(1, sourceHeight - topPx)
+
+        return PixelCropRect(leftPx, topPx, widthPx, heightPx)
+    }
+
     private fun requireValidDimensions(width: Int, height: Int) {
         require(width > 0 && height > 0) {
             "Source dimensions must be positive: ${width}x${height}"
