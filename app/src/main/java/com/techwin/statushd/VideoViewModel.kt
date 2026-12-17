@@ -191,6 +191,9 @@ class VideoViewModel @JvmOverloads constructor(
     private val _isShareActionPending = MutableStateFlow(false)
     val isShareActionPending: StateFlow<Boolean> = _isShareActionPending.asStateFlow()
 
+    private val _trimStudioState = MutableStateFlow(VideoTrimStudioState())
+    val trimStudioState: StateFlow<VideoTrimStudioState> = _trimStudioState.asStateFlow()
+
     private var lastSucceededWorkId: UUID? = null
     private var lastSucceededUris: List<String> = emptyList()
     private var dismissedSuccessWorkId: UUID? = null
@@ -356,6 +359,11 @@ class VideoViewModel @JvmOverloads constructor(
         }
         _videoPartSetState.value = VideoPartSetUiState.Idle
         val isPortrait = height >= width
+        val defaultTrim = VideoTrimPolicy.createDefaultRange(duration)
+        _trimStudioState.value = VideoTrimStudioState(
+            isOpen = false,
+            trimRange = defaultTrim
+        )
         _uiState.update {
             it.copy(
                 selectedVideoUri = uri,
@@ -369,6 +377,39 @@ class VideoViewModel @JvmOverloads constructor(
                 progress = 0
             )
         }
+    }
+
+    fun openTrimStudio() {
+        val duration = _uiState.value.durationMs
+        if (duration <= 0L) return
+        val currentRange = _trimStudioState.value.trimRange ?: VideoTrimPolicy.createDefaultRange(duration)
+        _trimStudioState.value = _trimStudioState.value.copy(
+            isOpen = true,
+            trimRange = currentRange
+        )
+    }
+
+    fun closeTrimStudio() {
+        _trimStudioState.value = _trimStudioState.value.copy(isOpen = false)
+    }
+
+    fun adjustTrimStart(newStartMs: Long) {
+        val currentRange = _trimStudioState.value.trimRange ?: return
+        val updated = VideoTrimPolicy.adjustStart(currentRange, newStartMs)
+        _trimStudioState.value = _trimStudioState.value.copy(trimRange = updated)
+    }
+
+    fun adjustTrimEnd(newEndMs: Long) {
+        val currentRange = _trimStudioState.value.trimRange ?: return
+        val updated = VideoTrimPolicy.adjustEnd(currentRange, newEndMs)
+        _trimStudioState.value = _trimStudioState.value.copy(trimRange = updated)
+    }
+
+    fun resetTrimRange() {
+        val duration = _uiState.value.durationMs
+        if (duration <= 0L) return
+        val defaultRange = VideoTrimPolicy.reset(duration)
+        _trimStudioState.value = _trimStudioState.value.copy(trimRange = defaultRange)
     }
 
     fun setMode(mode: QualityMode) {

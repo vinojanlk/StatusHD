@@ -3,10 +3,12 @@ package com.techwin.statushd.ui.video
 import android.content.ActivityNotFoundException
 import android.content.res.Configuration
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,6 +25,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -33,6 +37,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -84,6 +89,7 @@ fun VideoScreenContent(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val videoPartSetState by viewModel.videoPartSetState.collectAsState()
+    val trimStudioState by viewModel.trimStudioState.collectAsState()
     val isShareActionPending by viewModel.isShareActionPending.collectAsState()
     val preflightPrompt by viewModel.preflightPrompt.collectAsState()
     val isCheckingStorage by viewModel.isCheckingStorage.collectAsState()
@@ -425,6 +431,22 @@ fun VideoScreenContent(
                         )
 
                         OutlinedButton(
+                            onClick = { viewModel.openTrimStudio() },
+                            enabled = uiState.durationMs > 0L,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Videocam,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.video_trim_open_button))
+                        }
+
+                        OutlinedButton(
                             onClick = {
                                 launcher.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
@@ -481,6 +503,32 @@ fun VideoScreenContent(
                     }
                 }
             }
+        }
+    }
+
+    BackHandler(enabled = trimStudioState.isOpen) {
+        viewModel.closeTrimStudio()
+    }
+
+    AnimatedVisibility(
+        visible = trimStudioState.isOpen && uiState.selectedVideoUri != null,
+        enter = fadeIn(tween(if (reducedMotion) 0 else 200)),
+        exit = fadeOut(tween(if (reducedMotion) 0 else 200)),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(paddingValues)
+    ) {
+        if (uiState.selectedVideoUri != null) {
+            VideoTrimStudio(
+                trimStudioState = trimStudioState,
+                videoUri = uiState.selectedVideoUri!!,
+                durationMs = uiState.durationMs,
+                onClose = { viewModel.closeTrimStudio() },
+                onAdjustStart = { newStart -> viewModel.adjustTrimStart(newStart) },
+                onAdjustEnd = { newEnd -> viewModel.adjustTrimEnd(newEnd) },
+                onResetTrim = { viewModel.resetTrimRange() },
+                reducedMotion = reducedMotion
+            )
         }
     }
 
