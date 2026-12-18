@@ -12,6 +12,7 @@ captures/
 *.jks
 *.keystore
 keystore.properties
+signing.properties
 .env
 secrets.properties
 
@@ -23,9 +24,12 @@ secrets.properties
 *.mkv
 *.webm
 *.log
+logs/
 /classes.jar
 **/Android/data/
 **/Android/media/
+scratch/
+.artifacts/
 
 # Operating-system files
 .DS_Store
