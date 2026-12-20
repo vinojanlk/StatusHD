@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -102,6 +103,8 @@ fun PhotoScreenContent(
     viewModel: PhotoViewModel,
     paddingValues: PaddingValues,
     onNavigateToBatch: (List<Uri>) -> Unit,
+    onPhotoSelectedForTool: () -> Unit = {},
+    onPickerCanceled: () -> Unit = {},
     privacySafeShareViewModel: PrivacySafeShareViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -118,9 +121,12 @@ fun PhotoScreenContent(
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
-        uri?.let {
-            viewModel.selectPhoto(it)
+        if (uri != null) {
+            viewModel.selectPhoto(uri)
             viewModel.setMode(idlePreferredMode)
+            onPhotoSelectedForTool()
+        } else {
+            onPickerCanceled()
         }
     }
 
@@ -208,16 +214,36 @@ fun PhotoScreenContent(
             ) {
                 when (state) {
                     is PhotoUiState.Idle, is PhotoUiState.Error -> {
-                        FlowDeckHeader(
-                            state = FlowDeckPolicy.headerStateFor(FlowDeckDestination.PHOTO),
-                            actionIcon = Icons.Default.PhotoLibrary,
-                            onActionClick = {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Photo preparation",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+
+                        Button(
+                            onClick = {
                                 photoPickerLauncher.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
                             },
-                            reducedMotion = reducedMotion
-                        )
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PhotoLibrary,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Choose photo",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
 
                         PrivacyStrip(
                             icon = Icons.Default.Security,

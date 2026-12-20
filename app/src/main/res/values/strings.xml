@@ -215,4 +215,8 @@
     <string name="video_trim_start_handle_cd">Trim start time: %1$s</string>
     <string name="video_trim_end_handle_cd">Trim end time: %1$s</string>
     <string name="video_trim_selected_duration_cd">Selected video duration: %1$s</string>
+    <string name="tool_guidance_smart_crop">Choose a photo to adjust its framing.</string>
+    <string name="tool_guidance_video_trim">Choose a video to select the portion you want to prepare.</string>
+    <string name="tool_guidance_sequence_deck">Select prepared photos or videos to build a sequence.</string>
+    <string name="tool_guidance_privacy_safe_share">Choose a prepared photo or video to create a privacy-safe sharing copy.</string>
 </resources>

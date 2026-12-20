@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -85,6 +87,8 @@ import com.techwin.statushd.ui.components.rememberFlowDeckReducedMotion
 fun VideoScreenContent(
     viewModel: VideoViewModel,
     paddingValues: PaddingValues,
+    onVideoSelectedForTool: () -> Unit = {},
+    onPickerCanceled: () -> Unit = {},
     privacySafeShareViewModel: PrivacySafeShareViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -100,10 +104,10 @@ fun VideoScreenContent(
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        uri?.let {
+        if (uri != null) {
             val retriever = android.media.MediaMetadataRetriever()
             try {
-                retriever.setDataSource(context, it)
+                retriever.setDataSource(context, uri)
                 val durStr = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
                 val wStr = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
                 val hStr = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
@@ -120,12 +124,16 @@ fun VideoScreenContent(
                     width = height
                     height = tmp
                 }
-                viewModel.selectVideo(it, durStr?.toLongOrNull() ?: 0L, width, height, bitKbps)
+                viewModel.selectVideo(uri, durStr?.toLongOrNull() ?: 0L, width, height, bitKbps)
+                onVideoSelectedForTool()
             } catch (_: Exception) {
                 Toast.makeText(context, "The selected video could not be read.", Toast.LENGTH_SHORT).show()
+                onPickerCanceled()
             } finally {
                 try { retriever.release() } catch (_: Exception) {}
             }
+        } else {
+            onPickerCanceled()
         }
     }
 
@@ -476,16 +484,36 @@ fun VideoScreenContent(
                             .padding(standardPadding),
                         verticalArrangement = Arrangement.spacedBy(20.dp)
                     ) {
-                        FlowDeckHeader(
-                            state = FlowDeckPolicy.headerStateFor(FlowDeckDestination.VIDEO),
-                            actionIcon = Icons.Default.VideoLibrary,
-                            onActionClick = {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Video preparation",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+
+                        Button(
+                            onClick = {
                                 launcher.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
                                 )
                             },
-                            reducedMotion = reducedMotion
-                        )
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.VideoLibrary,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Choose video",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
 
                         PrivacyStrip(
                             icon = Icons.Default.Lock,

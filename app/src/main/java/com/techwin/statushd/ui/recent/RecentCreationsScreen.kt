@@ -129,6 +129,9 @@ import java.util.Locale
 fun RecentCreationsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    pendingToolRequest: com.techwin.statushd.ui.navigation.PendingToolRequest? = null,
+    onClearPendingToolRequest: () -> Unit = {},
+    onCancelPendingToolRequest: () -> Unit = {},
     viewModel: RecentCreationsViewModel = viewModel(),
     privacySafeShareViewModel: PrivacySafeShareViewModel = viewModel(),
     sequenceDeckViewModel: com.techwin.statushd.feature.sequence.SequenceDeckViewModel = viewModel()
@@ -147,6 +150,12 @@ fun RecentCreationsScreen(
     val reducedMotion = rememberFlowDeckReducedMotion()
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    LaunchedEffect(pendingToolRequest) {
+        if (pendingToolRequest != null && pendingToolRequest.phase == com.techwin.statushd.ui.navigation.ToolRequestPhase.AWAITING_SELECTION) {
+            selectionMode = true
+        }
+    }
+
     if (showSequenceDeck) {
         // Controlled side effect: reconcile the Deck against Recent Creations only when
         // their availability fingerprint genuinely changes, never during composition.
@@ -164,6 +173,9 @@ fun RecentCreationsScreen(
     BackHandler(enabled = selectionMode) {
         selectionMode = false
         selectedIds = emptySet()
+        if (pendingToolRequest != null) {
+            onCancelPendingToolRequest()
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -217,6 +229,9 @@ fun RecentCreationsScreen(
                                 onClick = {
                                     selectionMode = false
                                     selectedIds = emptySet()
+                                    if (pendingToolRequest != null) {
+                                        onCancelPendingToolRequest()
+                                    }
                                 },
                                 modifier = Modifier.size(48.dp)
                             ) {
@@ -251,6 +266,9 @@ fun RecentCreationsScreen(
                                     sequenceDeckViewModel.clear()
                                     sequenceDeckViewModel.initialize(selectedItems)
                                     showSequenceDeck = true
+                                    if (pendingToolRequest != null) {
+                                        onClearPendingToolRequest()
+                                    }
                                 },
                                 enabled = selectedIds.isNotEmpty() && selectedIds.size <= 20 && !isPreparingShare,
                                 modifier = Modifier.size(48.dp)
@@ -353,44 +371,25 @@ fun RecentCreationsScreen(
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
                     )
                 } else {
-                    TopAppBar(
-                        title = {
-                            Text(
-                                text = "Recent creations",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                        },
-                        navigationIcon = {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        if (allCreations.isNotEmpty()) {
                             IconButton(
-                                onClick = onBack,
+                                onClick = { showClearDialog = true },
                                 modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Back",
+                                    imageVector = Icons.Default.DeleteSweep,
+                                    contentDescription = "Clear all creations",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                        },
-                        actions = {
-                            if (allCreations.isNotEmpty()) {
-                                IconButton(
-                                    onClick = { showClearDialog = true },
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.DeleteSweep,
-                                        contentDescription = "Clear all creations",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.background
-                        )
-                    )
+                        }
+                    }
                 }
             }
         },
@@ -434,15 +433,61 @@ fun RecentCreationsScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 32.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (allCreations.isEmpty()) {
-                        EmptyState(
-                            icon = Icons.Default.History,
-                            title = "No creations yet",
-                            description = "Prepared photos and videos will appear here."
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(24.dp)
+                        ) {
+                            EmptyState(
+                                icon = Icons.Default.History,
+                                title = "No creations yet",
+                                description = "Your prepared photos and videos will appear here."
+                            )
+                            Button(
+                                onClick = onBack,
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text("Create something")
+                            }
+                        }
+                    } else if (selectedFilter == RecentCreationsPolicy.Filter.PHOTOS) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(24.dp)
+                        ) {
+                            EmptyState(
+                                icon = Icons.Default.Image,
+                                title = "No prepared photos yet",
+                                description = ""
+                            )
+                            Button(
+                                onClick = onBack,
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text("Prepare a photo")
+                            }
+                        }
+                    } else if (selectedFilter == RecentCreationsPolicy.Filter.VIDEOS) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(24.dp)
+                        ) {
+                            EmptyState(
+                                icon = Icons.Default.Videocam,
+                                title = "No prepared videos yet",
+                                description = ""
+                            )
+                            Button(
+                                onClick = onBack,
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text("Prepare a video")
+                            }
+                        }
                     } else {
                         EmptyState(
                             icon = Icons.Default.FilterList,
@@ -492,7 +537,12 @@ fun RecentCreationsScreen(
                                     outputIdentifier = creation.outputUri,
                                     mediaType = mediaType,
                                     outputMode = creation.outputMode
-                                )?.let { privacySafeShareViewModel.openPrompt(it) }
+                                )?.let {
+                                    privacySafeShareViewModel.openPrompt(it)
+                                    if (pendingToolRequest != null) {
+                                        onClearPendingToolRequest()
+                                    }
+                                }
                             },
                             onRemove = { viewModel.removeFromHistory(creation.id) },
                             reducedMotion = reducedMotion
