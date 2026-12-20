@@ -45,6 +45,18 @@ val ErrorRedLight = Color(0xFFC62839)
 val ErrorContainerLight = Color(0xFFFDE8EA)
 val OnErrorContainerLight = Color(0xFF8C1523)
 
+// Semantic privacy / shield tokens (strictly for metadata-stripped sharing)
+val PrivacyShieldDark = Color(0xFF56D89A)
+val PrivacyContainerDark = Color(0xFF103326)
+val OnPrivacyContainerDark = Color(0xFFC8F7DF)
+val PrivacyShieldLight = Color(0xFF0E7A4B)
+val PrivacyContainerLight = Color(0xFFD5F2E3)
+val OnPrivacyContainerLight = Color(0xFF063D25)
+
+// Hairline border tokens (8-12% opacity)
+val HairlineDark = Color(0x1FF4F7F8) // ~12% white on Obsidian canvas
+val HairlineLight = Color(0x1A152329) // ~10% ink on Light canvas
+
 // Legacy token aliases mapped to FrameForge palette for seamless component compatibility
 val PrimaryGreen = PrimaryCyanDark
 val AccentBlue = SecondaryAmberDark

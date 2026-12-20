@@ -5,7 +5,43 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+
+@Immutable
+data class StudioTokens(
+    val hairlineBorder: Color,
+    val privacyAccent: Color,
+    val privacyContainer: Color,
+    val onPrivacyContainer: Color,
+    val elevatedSheet: Color,
+    val isDark: Boolean
+)
+
+private val DarkStudioTokens = StudioTokens(
+    hairlineBorder = HairlineDark,
+    privacyAccent = PrivacyShieldDark,
+    privacyContainer = PrivacyContainerDark,
+    onPrivacyContainer = OnPrivacyContainerDark,
+    elevatedSheet = SurfaceElevated,
+    isDark = true
+)
+
+private val LightStudioTokens = StudioTokens(
+    hairlineBorder = HairlineLight,
+    privacyAccent = PrivacyShieldLight,
+    privacyContainer = PrivacyContainerLight,
+    onPrivacyContainer = OnPrivacyContainerLight,
+    elevatedSheet = SurfaceElevatedLight,
+    isDark = false
+)
+
+val LocalStudioTokens = staticCompositionLocalOf { DarkStudioTokens }
+
+val MaterialTheme.studioTokens: StudioTokens
+    @Composable get() = LocalStudioTokens.current
 
 private val DarkColorScheme = darkColorScheme(
     primary = PrimaryCyanDark,
@@ -16,8 +52,10 @@ private val DarkColorScheme = darkColorScheme(
     onSecondary = BgDark,
     secondaryContainer = SecondaryContainerDark,
     onSecondaryContainer = OnSecondaryContainerDark,
-    tertiary = PrimaryCyanDark,
+    tertiary = PrivacyShieldDark,
     onTertiary = BgDark,
+    tertiaryContainer = PrivacyContainerDark,
+    onTertiaryContainer = OnPrivacyContainerDark,
     background = BgDark,
     onBackground = TextPrimary,
     surface = SurfaceDark,
@@ -25,13 +63,14 @@ private val DarkColorScheme = darkColorScheme(
     surfaceContainerLow = SurfaceDark,
     surfaceContainer = SurfaceDark,
     surfaceContainerHigh = SurfaceElevated,
+    surfaceContainerHighest = SurfaceElevated,
     surfaceVariant = SurfaceElevated,
     onSurfaceVariant = TextSecondary,
     outline = OutlineDark,
-    outlineVariant = OutlineVariantDark,
+    outlineVariant = HairlineDark,
     error = ErrorRed,
     onError = Color.White,
-    errorContainer = ErrorRed.copy(alpha = 0.1f),
+    errorContainer = ErrorRed.copy(alpha = 0.14f),
     onErrorContainer = ErrorRed,
 )
 
@@ -44,8 +83,10 @@ private val LightColorScheme = lightColorScheme(
     onSecondary = Color.White,
     secondaryContainer = SecondaryContainerLight,
     onSecondaryContainer = OnSecondaryContainerLight,
-    tertiary = SecondaryAmberLight,
+    tertiary = PrivacyShieldLight,
     onTertiary = Color.White,
+    tertiaryContainer = PrivacyContainerLight,
+    onTertiaryContainer = OnPrivacyContainerLight,
     background = BgLight,
     onBackground = TextPrimaryLight,
     surface = SurfaceLight,
@@ -53,10 +94,11 @@ private val LightColorScheme = lightColorScheme(
     surfaceContainerLow = SurfaceContainerLowLight,
     surfaceContainer = SurfaceLight,
     surfaceContainerHigh = SurfaceElevatedLight,
+    surfaceContainerHighest = SurfaceElevatedLight,
     surfaceVariant = SurfaceElevatedLight,
     onSurfaceVariant = TextSecondaryLight,
     outline = OutlineLight,
-    outlineVariant = OutlineVariantLight,
+    outlineVariant = HairlineLight,
     error = ErrorRedLight,
     onError = Color.White,
     errorContainer = ErrorContainerLight,
@@ -69,10 +111,13 @@ fun StatusHDTheme(
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val studioTokens = if (darkTheme) DarkStudioTokens else LightStudioTokens
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    CompositionLocalProvider(LocalStudioTokens provides studioTokens) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            content = content
+        )
+    }
 }

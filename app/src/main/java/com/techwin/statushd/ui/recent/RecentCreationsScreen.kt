@@ -34,6 +34,8 @@ import com.techwin.statushd.feature.recent.RecentMultiShareIntents
 import com.techwin.statushd.feature.recent.RecentSelectionPolicy
 import com.techwin.statushd.ui.components.FlowDeckMotion
 import com.techwin.statushd.ui.components.rememberFlowDeckReducedMotion
+import com.techwin.statushd.ui.theme.studioTokens
+import com.techwin.statushd.ui.theme.tabular
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -77,6 +79,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -732,7 +735,7 @@ private fun RecentCreationCard(
                     )
                     Text(
                         text = formatTimestamp(creation.createdAtEpochMs),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -755,38 +758,13 @@ private fun RecentCreationCard(
                 }
             }
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                val originLabel = when (creation.origin) {
-                    RecentCreationOrigin.SINGLE_PHOTO -> "Single Photo"
-                    RecentCreationOrigin.BATCH_PHOTO -> "Batch Photo"
-                    RecentCreationOrigin.VIDEO -> "Video"
-                    RecentCreationOrigin.BATCH_VIDEO -> "Batch Video"
-                }
-                TonalBadge(text = originLabel)
-
-                if (creation.outputMode.isNotBlank()) {
-                    TonalBadge(
-                        text = creation.outputMode.replace("_", " "),
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-
+            val inlineSpec = buildList {
+                add(if (isPhoto) "PHOTO" else "VIDEO")
                 if (creation.videoPartIndex != null && (creation.videoPartCount ?: 0) > 1) {
-                    TonalBadge(
-                        text = "Part ${creation.videoPartIndex}/${creation.videoPartCount}",
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
+                    add("Part ${creation.videoPartIndex}/${creation.videoPartCount}")
                 }
-            }
-
-            val details = buildList {
                 if (creation.width != null && creation.height != null) {
-                    add("${creation.width} × ${creation.height}")
+                    add("${creation.width}×${creation.height}")
                 }
                 if (creation.durationMs != null && creation.durationMs > 0) {
                     val sec = (creation.durationMs + 500) / 1000
@@ -795,15 +773,16 @@ private fun RecentCreationCard(
                 if (creation.sizeBytes != null && creation.sizeBytes > 0) {
                     add(Formatter.formatFileSize(context, creation.sizeBytes))
                 }
-            }
+            }.joinToString(" · ")
 
-            if (details.isNotEmpty()) {
-                Text(
-                    text = details.joinToString(" • "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = inlineSpec,
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
 
             if (isMissing) {
                 Row(
@@ -843,9 +822,27 @@ private fun RecentCreationCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Button(
+                            onClick = onShare,
+                            enabled = !isMissing,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Share", fontWeight = FontWeight.SemiBold)
+                        }
+
                         FilledTonalButton(
                             onClick = onOpen,
                             enabled = !isMissing,
+                            shape = RoundedCornerShape(50),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -858,38 +855,37 @@ private fun RecentCreationCard(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Open")
                         }
-
-                        Button(
-                            onClick = onShare,
-                            enabled = !isMissing,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Share")
-                        }
                     }
 
-                    OutlinedButton(
+                    Surface(
                         onClick = onSharePrivacySafeCopy,
                         enabled = !isMissing,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.studioTokens.privacyContainer,
+                        contentColor = MaterialTheme.studioTokens.onPrivacyContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.studioTokens.privacyAccent.copy(alpha = 0.25f)),
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Security,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = stringResource(R.string.privacy_safe_share_button))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Security,
+                                contentDescription = null,
+                                tint = MaterialTheme.studioTokens.privacyAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Privacy copy",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }

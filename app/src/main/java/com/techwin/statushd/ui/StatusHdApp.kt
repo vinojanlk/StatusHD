@@ -894,7 +894,7 @@ private fun ToolGuidanceBanner(
             }
             IconButton(
                 onClick = onCancel,
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
