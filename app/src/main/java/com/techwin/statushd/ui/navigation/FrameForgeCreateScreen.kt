@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.techwin.statushd.R
 import com.techwin.statushd.ui.theme.studioTokens
+import com.techwin.statushd.ui.theme.tabular
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,13 +67,15 @@ fun FrameForgeCreateScreen(
             title = "Photo",
             promise = "Crisp Status-ready images with balanced detail and size",
             actionLabel = "Open Photo",
+            outputSummary = "Pictures/HDStatus · Status HD & Smaller File",
             icon = Icons.Filled.Image,
             onClick = onOpenPhoto
         )
         CreateWorkflow.BATCH -> CreateWorkflowSpec(
             title = "Batch",
-            promise = "Queue up to 10 photos with consistent quality settings",
+            promise = "Prepare multiple photos with consistent quality settings",
             actionLabel = "Open Batch",
+            outputSummary = "Queue up to 10 photos · Pictures/HDStatus",
             icon = Icons.Filled.Collections,
             onClick = onOpenBatch
         )
@@ -81,6 +83,7 @@ fun FrameForgeCreateScreen(
             title = "Video",
             promise = "Trim, split, and prepare videos for crisp Status playback",
             actionLabel = "Open Video",
+            outputSummary = "Movies/HDStatus · 30s & 60s parts",
             icon = Icons.Filled.Movie,
             onClick = onOpenVideo
         )
@@ -218,28 +221,23 @@ fun FrameForgeCreateScreen(
             }
         }
 
-        // Quick-access secondary rows for the other two workflows
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            CreateWorkflowCard(
-                title = "Photo",
-                subtitle = "Prepare and refine images",
-                icon = Icons.Filled.Image,
-                isActive = selectedWorkflow == CreateWorkflow.PHOTO,
-                onClick = onOpenPhoto
-            )
-            CreateWorkflowCard(
-                title = "Batch",
-                subtitle = "Prepare multiple photos together",
-                icon = Icons.Filled.Collections,
-                isActive = selectedWorkflow == CreateWorkflow.BATCH,
-                onClick = onOpenBatch
-            )
-            CreateWorkflowCard(
-                title = "Video",
-                subtitle = "Trim and prepare videos",
-                icon = Icons.Filled.Movie,
-                isActive = selectedWorkflow == CreateWorkflow.VIDEO,
-                onClick = onOpenVideo
+        // Compact single-card summary for the selected mode (no duplicate nav rows)
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.studioTokens.hairlineBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = workflowSpec.outputSummary,
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
             )
         }
     }
@@ -249,72 +247,7 @@ private data class CreateWorkflowSpec(
     val title: String,
     val promise: String,
     val actionLabel: String,
+    val outputSummary: String,
     val icon: ImageVector,
     val onClick: () -> Unit
 )
-
-@Composable
-private fun CreateWorkflowCard(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    isActive: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        color = if (isActive) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else MaterialTheme.studioTokens.hairlineBorder
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 72.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(44.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = "Open $title",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}

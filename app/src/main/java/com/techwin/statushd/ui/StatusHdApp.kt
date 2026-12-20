@@ -325,7 +325,7 @@ fun StatusHdApp(
             if (pendingReq != null && pendingReq.phase == ToolRequestPhase.AWAITING_SELECTION) {
                 val msg = when (pendingReq.tool) {
                     FrameForgeTool.SMART_CROP -> stringResource(R.string.tool_guidance_smart_crop)
-                    FrameForgeTool.VIDEO_TRIM -> stringResource(R.string.tool_guidance_video_trim)
+                    FrameForgeTool.VIDEO_TRIM -> ""
                     FrameForgeTool.SEQUENCE_DECK -> stringResource(R.string.tool_guidance_sequence_deck)
                     FrameForgeTool.PRIVACY_SAFE_SHARE -> stringResource(R.string.tool_guidance_privacy_safe_share)
                 }
