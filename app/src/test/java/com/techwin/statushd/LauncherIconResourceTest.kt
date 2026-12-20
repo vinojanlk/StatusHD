@@ -77,7 +77,7 @@ class LauncherIconResourceTest {
         assertTrue("Background file must exist", backgroundFile.exists())
         val content = backgroundFile.readText()
         assertTrue("Must be a vector", content.contains("<vector"))
-        assertTrue("Must contain emerald-to-navy gradient", content.contains("#00874E") && content.contains("#011E6E"))
+        assertTrue("Must contain FrameForge charcoal gradient", content.contains("#FF192126") && content.contains("#FF101418"))
     }
 
     @Test
@@ -92,7 +92,7 @@ class LauncherIconResourceTest {
     }
 
     @Test
-    fun test7_noIconResourceContainsStatusHdText() {
+    fun test7_noIconResourceContainsBrandText() {
         val resDir = getResDir()
         val iconFiles = listOf(
             File(resDir, "drawable/ic_launcher_background.xml"),
@@ -103,18 +103,19 @@ class LauncherIconResourceTest {
             assertTrue("File ${file.name} must exist", file.exists())
             val text = file.readText().lowercase()
             assertFalse("${file.name} must not contain text 'statushd'", text.contains("statushd"))
+            assertFalse("${file.name} must not contain text 'frameforge'", text.contains("frameforge"))
         }
     }
 
     @Test
-    fun test8_applicationLabelRemainsStatusHd() {
+    fun test8_applicationLabelIsFrameForge() {
         assertNotEquals(0, R.string.app_name)
         val root = findProjectRoot()
         val manifest = File(root, "app/src/main/AndroidManifest.xml").readText()
         assertTrue("Manifest must declare android:label=@string/app_name", manifest.contains("android:label=\"@string/app_name\""))
         val resDir = getResDir()
         val strings = File(resDir, "values/strings.xml").readText()
-        assertTrue("strings.xml must define app_name as StatusHD", strings.contains("<string name=\"app_name\">StatusHD</string>"))
+        assertTrue("strings.xml must define app_name as FrameForge", strings.contains("<string name=\"app_name\">FrameForge</string>"))
     }
 
     @Test

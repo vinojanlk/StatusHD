@@ -59,15 +59,15 @@ fun FlowDeckHeader(
     val textSlidePx = with(density) { 12.dp.roundToPx() }
 
     val targetStart = when (state.tone) {
-        FlowDeckTone.PRIMARY -> Color(0xFF0E5C36)
-        FlowDeckTone.SECONDARY -> Color(0xFF154CA8)
-        FlowDeckTone.TERTIARY -> Color(0xFF1F2B3D)
+        FlowDeckTone.PRIMARY -> Color(0xFF0B4E59)
+        FlowDeckTone.SECONDARY -> Color(0xFF163D4D)
+        FlowDeckTone.TERTIARY -> Color(0xFF222D33)
         FlowDeckTone.ERROR -> Color(0xFF7D1D29)
     }
     val targetEnd = when (state.tone) {
-        FlowDeckTone.PRIMARY -> Color(0xFF10344F)
-        FlowDeckTone.SECONDARY -> Color(0xFF125B63)
-        FlowDeckTone.TERTIARY -> Color(0xFF143547)
+        FlowDeckTone.PRIMARY -> Color(0xFF10242D)
+        FlowDeckTone.SECONDARY -> Color(0xFF101D26)
+        FlowDeckTone.TERTIARY -> Color(0xFF141B20)
         FlowDeckTone.ERROR -> Color(0xFF421924)
     }
 
