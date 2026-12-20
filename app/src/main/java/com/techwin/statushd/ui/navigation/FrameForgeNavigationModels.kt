@@ -23,7 +23,6 @@ enum class LibrarySection(val label: String) {
 enum class FrameForgeTool {
     SMART_CROP,
     VIDEO_TRIM,
-    CAPTION_STUDIO,
     SEQUENCE_DECK,
     PRIVACY_SAFE_SHARE
 }
@@ -39,8 +38,7 @@ sealed interface ToolRouteDecision {
 data class ToolAvailabilityContext(
     val hasPreparedPhoto: Boolean = false,
     val hasSelectedVideo: Boolean = false,
-    val hasPreparedRecentOutputs: Boolean = false,
-    val isCaptionStudioIntegrated: Boolean = false
+    val hasPreparedRecentOutputs: Boolean = false
 )
 
 enum class ToolRequestPhase {

@@ -120,8 +120,7 @@ fun PhotoProofDeck(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = onClose,
     onSharePrivacySafeCopy: () -> Unit = {},
-    onPreviewCrop: (() -> Unit)? = null,
-    onAddCaption: (() -> Unit)? = null
+    onPreviewCrop: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -285,7 +284,6 @@ fun PhotoProofDeck(
                             ProofActionsPanel(
                                 outputAvailable = effectiveOutputAvailable,
                                 onPreviewCrop = onPreviewCrop,
-                                onAddCaption = onAddCaption,
                                 onOpenOutput = onOpenOutput,
                                 onShareOutput = onShareOutput,
                                 onSharePrivacySafeCopy = onSharePrivacySafeCopy,
@@ -351,7 +349,6 @@ fun PhotoProofDeck(
                     ProofActionsPanel(
                         outputAvailable = effectiveOutputAvailable,
                         onPreviewCrop = onPreviewCrop,
-                        onAddCaption = onAddCaption,
                         onOpenOutput = onOpenOutput,
                         onShareOutput = onShareOutput,
                         onSharePrivacySafeCopy = onSharePrivacySafeCopy,
@@ -908,7 +905,6 @@ private fun ProofFactRow(
 private fun ProofActionsPanel(
     outputAvailable: Boolean,
     onPreviewCrop: (() -> Unit)?,
-    onAddCaption: (() -> Unit)?,
     onOpenOutput: () -> Unit,
     onShareOutput: () -> Unit,
     onSharePrivacySafeCopy: () -> Unit,
@@ -934,27 +930,6 @@ private fun ProofActionsPanel(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.smart_crop_open_button),
-                    maxLines = 2
-                )
-            }
-        }
-
-        if (onAddCaption != null) {
-            FilledTonalButton(
-                onClick = onAddCaption,
-                enabled = outputAvailable,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Info,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.photo_caption_open_button),
                     maxLines = 2
                 )
             }

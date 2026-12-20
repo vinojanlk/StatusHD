@@ -102,13 +102,6 @@ object FrameForgeNavigationPolicy {
                     ToolRouteDecision.RequireVideoSelection
                 }
             }
-            FrameForgeTool.CAPTION_STUDIO -> {
-                if (context.isCaptionStudioIntegrated) {
-                    ToolRouteDecision.OpenExistingWorkflow
-                } else {
-                    ToolRouteDecision.Unavailable
-                }
-            }
             FrameForgeTool.SEQUENCE_DECK -> {
                 if (context.hasPreparedRecentOutputs) {
                     ToolRouteDecision.OpenExistingWorkflow

@@ -161,8 +161,7 @@ fun StatusHdApp(
     val toolAvailabilityContext = ToolAvailabilityContext(
         hasPreparedPhoto = photoUiState is PhotoUiState.Saved,
         hasSelectedVideo = videoUiState.selectedVideoUri != null,
-        hasPreparedRecentOutputs = recentItems.any { it.availability == RecentCreationAvailability.AVAILABLE },
-        isCaptionStudioIntegrated = true
+        hasPreparedRecentOutputs = recentItems.any { it.availability == RecentCreationAvailability.AVAILABLE }
     )
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -203,11 +202,6 @@ fun StatusHdApp(
         if (request.tool == FrameForgeTool.SMART_CROP) {
             if (photoUiState is PhotoUiState.Saved) {
                 photoViewModel.openSmartCrop()
-                applyNavState(FrameForgeNavigationPolicy.clearPendingToolRequest(navState))
-            }
-        } else if (request.tool == FrameForgeTool.CAPTION_STUDIO) {
-            if (photoUiState is PhotoUiState.Saved) {
-                photoViewModel.openCaptionStudio()
                 applyNavState(FrameForgeNavigationPolicy.clearPendingToolRequest(navState))
             }
         }
@@ -328,7 +322,6 @@ fun StatusHdApp(
             if (pendingReq != null && pendingReq.phase == ToolRequestPhase.AWAITING_SELECTION) {
                 val msg = when (pendingReq.tool) {
                     FrameForgeTool.SMART_CROP -> stringResource(R.string.tool_guidance_smart_crop)
-                    FrameForgeTool.CAPTION_STUDIO -> stringResource(R.string.tool_guidance_caption_studio)
                     FrameForgeTool.VIDEO_TRIM -> stringResource(R.string.tool_guidance_video_trim)
                     FrameForgeTool.SEQUENCE_DECK -> stringResource(R.string.tool_guidance_sequence_deck)
                     FrameForgeTool.PRIVACY_SAFE_SHARE -> stringResource(R.string.tool_guidance_privacy_safe_share)
@@ -526,25 +519,11 @@ fun StatusHdApp(
                                         )
                                     )
                                 }
-                                FrameForgeTool.CAPTION_STUDIO -> {
-                                    photoViewModel.openCaptionStudio()
-                                    applyNavState(
-                                        navState.copy(
-                                            destination = FrameForgeDestination.CREATE,
-                                            activeCreateWorkflow = CreateWorkflow.PHOTO
-                                        )
-                                    )
-                                }
                             }
                             ToolRouteDecision.RequirePhotoSelection -> {
-                                val msg = if (tool == FrameForgeTool.CAPTION_STUDIO) {
-                                    "Choose a photo to add a caption."
-                                } else {
-                                    "Choose a photo to adjust its framing."
-                                }
                                 Toast.makeText(
                                     context,
-                                    msg,
+                                    "Choose a photo to adjust its framing.",
                                     Toast.LENGTH_SHORT
                                 ).show()
                                 handleTransition(
