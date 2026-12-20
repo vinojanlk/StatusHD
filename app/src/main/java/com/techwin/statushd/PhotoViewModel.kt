@@ -677,6 +677,30 @@ class PhotoViewModel @JvmOverloads constructor(
         )
     }
 
+    fun resizeSmartCropFrame(handle: CropDragHandle, deltaX: Double, deltaY: Double) {
+        val current = _smartCropState.value
+        val cropState = current.cropState ?: return
+        _smartCropState.value = current.copy(
+            cropState = SmartCropGeometry.resizeCropFrame(cropState, handle, deltaX, deltaY)
+        )
+    }
+
+    fun zoomSmartCropFrame(zoomFactor: Double) {
+        val current = _smartCropState.value
+        val cropState = current.cropState ?: return
+        _smartCropState.value = current.copy(
+            cropState = SmartCropGeometry.zoomCropFrame(cropState, zoomFactor)
+        )
+    }
+
+    fun updateSmartCropRect(newRect: CropRect) {
+        val current = _smartCropState.value
+        val cropState = current.cropState ?: return
+        _smartCropState.value = current.copy(
+            cropState = SmartCropGeometry.updateCropRect(cropState, newRect)
+        )
+    }
+
     fun resetSmartCrop() {
         val current = _smartCropState.value
         val cropState = current.cropState ?: return

@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Crop
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -67,9 +69,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -114,6 +118,7 @@ fun PhotoProofDeck(
     onPrepareAnother: () -> Unit,
     reducedMotion: Boolean,
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = onClose,
     onSharePrivacySafeCopy: () -> Unit = {},
     onPreviewCrop: (() -> Unit)? = null,
     onAddCaption: (() -> Unit)? = null
@@ -219,7 +224,7 @@ fun PhotoProofDeck(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    ProofDeckHeader(onClose = onClose)
+                    ProofDeckHeader(onBack = onBack, onClose = onClose)
 
                     if (hasAnnouncedReady) {
                         ProofComparisonReadyAnnouncement()
@@ -296,7 +301,7 @@ fun PhotoProofDeck(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    ProofDeckHeader(onClose = onClose)
+                    ProofDeckHeader(onBack = onBack, onClose = onClose)
 
                     if (hasAnnouncedReady) {
                         ProofComparisonReadyAnnouncement()
@@ -362,29 +367,48 @@ fun PhotoProofDeck(
 
 @Composable
 private fun ProofDeckHeader(
+    onBack: () -> Unit,
     onClose: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
+        IconButton(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onBack()
+            },
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "Back to photo editor"
+            )
+        }
+
         Text(
             text = stringResource(R.string.proof_deck_title),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
             modifier = Modifier
                 .weight(1f)
                 .semantics { heading() }
         )
 
         IconButton(
-            onClick = onClose,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClose()
+            },
             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
         ) {
             Icon(
-                imageVector = Icons.Default.Close,
+                imageVector = Icons.Rounded.Close,
                 contentDescription = stringResource(R.string.proof_close_cd)
             )
         }

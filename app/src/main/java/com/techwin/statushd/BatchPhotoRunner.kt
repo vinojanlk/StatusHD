@@ -357,14 +357,17 @@ class BatchPhotoRunner(
 
                 if (videoResult.success && videoResult.outputFiles.isNotEmpty()) {
                     val savedUris = mutableListOf<String>()
+                    var totalOutputBytes = 0L
                     val isSplit = videoResult.outputFiles.size > 1
                     val baseName = "HD_Status_${System.currentTimeMillis()}"
 
                     videoResult.outputFiles.forEachIndexed { idx, file ->
                         val partName = if (isSplit) "${baseName}_part${idx + 1}.mp4" else "$baseName.mp4"
+                        val fileBytes = if (file.exists()) file.length() else 0L
                         val savedUri = MediaStoreHelper.saveVideoToGallery(context, file, partName)
                         if (savedUri != null) {
                             savedUris.add(savedUri.toString())
+                            totalOutputBytes += fileBytes
                         }
                         if (file.exists()) file.delete()
                     }
@@ -374,7 +377,7 @@ class BatchPhotoRunner(
                             outputIdentifier = savedUris.first(),
                             outputWidth = if (isPortrait) videoMode.maxW else videoMode.maxH,
                             outputHeight = if (isPortrait) videoMode.maxH else videoMode.maxW,
-                            outputSize = videoResult.outputFiles.sumOf { it.length() },
+                            outputSize = totalOutputBytes,
                             outputDurationMs = durationMs
                         )
                     } else {

@@ -25,16 +25,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
@@ -49,13 +53,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.techwin.statushd.R
 import com.techwin.statushd.feature.video.VideoDurationFormatter
@@ -77,6 +84,8 @@ fun VideoPartSetCard(
     onPrepareAnother: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
+    onClose: () -> Unit = onPrepareAnother,
     onSharePrivacySafeCopy: (VideoPartItem) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -137,6 +146,7 @@ fun VideoPartSetCard(
                         .graphicsLayer { alpha = summaryAlpha },
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    VideoResultHeader(onBack = onBack, onClose = onClose)
                     VideoPartSetSummaryHeader(partSet = partSet, context = context)
                     VideoPartSetActions(
                         partSet = partSet,
@@ -154,6 +164,8 @@ fun VideoPartSetCard(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                VideoResultHeader(onBack = onBack, onClose = onClose)
+
                 Column(
                     modifier = Modifier.graphicsLayer { alpha = summaryAlpha },
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -180,6 +192,56 @@ fun VideoPartSetCard(
 
                 Spacer(modifier = Modifier.height(16.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun VideoResultHeader(
+    onBack: () -> Unit,
+    onClose: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        IconButton(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onBack()
+            },
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "Back to video editor"
+            )
+        }
+
+        Text(
+            text = "Video Ready",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() }
+        )
+
+        IconButton(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClose()
+            },
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "Close and return to home"
+            )
         }
     }
 }

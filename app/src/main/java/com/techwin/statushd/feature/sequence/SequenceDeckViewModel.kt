@@ -1,21 +1,74 @@
 package com.techwin.statushd.feature.sequence
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.techwin.statushd.feature.recent.RecentCreation
 import com.techwin.statushd.feature.recent.RecentCreationAvailability
 import com.techwin.statushd.feature.recent.RecentCreationMediaType
 import com.techwin.statushd.feature.sequence.textcard.TextCardPolicy
 import com.techwin.statushd.feature.sequence.textcard.TextCardValidationResult
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.util.UUID
 
-class SequenceDeckViewModel : ViewModel() {
+class SequenceDeckViewModel(
+    private val repository: SequenceDeckRepository? = null
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SequenceDeckState())
     val uiState: StateFlow<SequenceDeckState> = _uiState.asStateFlow()
+
+    init {
+        repository?.let { repo ->
+            viewModelScope.launch(Dispatchers.IO) {
+                val persisted = repo.persistedState.firstOrNull()
+                if (persisted != null) {
+                    loadPersistedState(persisted)
+                }
+            }
+        }
+    }
+
+    fun loadPersistedState(persisted: SequenceDeckPersistedState) {
+        if (persisted.items.isEmpty()) return
+        _uiState.update { current ->
+            if (current.items.isNotEmpty()) return@update current
+            current.copy(
+                items = persisted.items,
+                captions = persisted.captions,
+                photoDurationSeconds = persisted.photoDurationSeconds,
+                mode = if (persisted.mode == SequenceDeckMode.EDIT_TEXT_CARD) SequenceDeckMode.BOARD else persisted.mode,
+                guidedShareIndex = persisted.guidedShareIndex,
+                completedIds = persisted.completedIds,
+                skippedIds = persisted.skippedIds,
+                unavailableIds = persisted.unavailableIds
+            )
+        }
+    }
+
+    private fun persistState() {
+        val repo = repository ?: return
+        val state = _uiState.value
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.saveState(
+                SequenceDeckPersistedState(
+                    items = state.items,
+                    captions = state.captions,
+                    photoDurationSeconds = state.photoDurationSeconds,
+                    mode = state.mode,
+                    guidedShareIndex = state.guidedShareIndex,
+                    completedIds = state.completedIds,
+                    skippedIds = state.skippedIds,
+                    unavailableIds = state.unavailableIds
+                )
+            )
+        }
+    }
 
     fun initialize(creations: List<RecentCreation>) {
         if (_uiState.value.items.isNotEmpty()) return
@@ -26,10 +79,45 @@ class SequenceDeckViewModel : ViewModel() {
                 noAvailableNotice = false
             )
         }
+        persistState()
+    }
+
+    fun updateItemCaption(id: String, caption: String) {
+        _uiState.update { state ->
+            val newCaptions = state.captions + (id to caption)
+            state.copy(captions = newCaptions)
+        }
+        persistState()
+    }
+
+    fun resetGuidedShareProgress() {
+        _uiState.update { state ->
+            val firstAvailable = state.firstAvailableIndex
+            state.copy(
+                guidedShareIndex = if (firstAvailable >= 0) firstAvailable else 0,
+                completedIds = emptySet(),
+                skippedIds = emptySet(),
+                chooserActive = false
+            )
+        }
+        persistState()
+    }
+
+    fun addMediaItems(newItems: List<SequenceMediaItem>) {
+        _uiState.update { state ->
+            val currentIds = state.items.mapTo(HashSet()) { it.id }
+            val novel = newItems.filter { it.id !in currentIds }
+            if (novel.isEmpty()) return@update state
+
+            val merged = (state.items + novel).take(MAX_ITEMS)
+            state.copy(items = merged.recalculateOrdinals())
+        }
+        persistState()
     }
 
     fun setPhotoDuration(seconds: Int) {
         _uiState.update { it.copy(photoDurationSeconds = seconds) }
+        persistState()
     }
 
     fun reconcileAvailability(latestCreations: List<RecentCreation>) {
@@ -69,6 +157,7 @@ class SequenceDeckViewModel : ViewModel() {
                 state
             }
         }
+        persistState()
     }
 
     fun moveLater(id: String) {
@@ -83,6 +172,7 @@ class SequenceDeckViewModel : ViewModel() {
                 state
             }
         }
+        persistState()
     }
 
     fun moveToBeginning(id: String) {
@@ -97,6 +187,7 @@ class SequenceDeckViewModel : ViewModel() {
                 state
             }
         }
+        persistState()
     }
 
     fun moveToEnd(id: String) {
@@ -111,6 +202,7 @@ class SequenceDeckViewModel : ViewModel() {
                 state
             }
         }
+        persistState()
     }
 
     fun remove(id: String) {
@@ -118,10 +210,12 @@ class SequenceDeckViewModel : ViewModel() {
             val mut = state.items.filterNot { it.id == id }
             if (mut.size == state.items.size) state else state.copy(items = mut.recalculateOrdinals())
         }
+        persistState()
     }
 
     fun clear() {
         _uiState.value = SequenceDeckState()
+        persistState()
     }
 
     fun startPreview(fromId: String? = null) {
@@ -143,6 +237,7 @@ class SequenceDeckViewModel : ViewModel() {
                 )
             }
         }
+        persistState()
     }
 
     fun previewNext() {
@@ -151,6 +246,7 @@ class SequenceDeckViewModel : ViewModel() {
             val next = nextAvailableIndex(state.items, state.previewIndex)
             if (next == -1) state else state.copy(previewIndex = next)
         }
+        persistState()
     }
 
     fun previewPrevious() {
@@ -159,12 +255,14 @@ class SequenceDeckViewModel : ViewModel() {
             val prev = previousAvailableIndex(state.items, state.previewIndex)
             if (prev == -1) state else state.copy(previewIndex = prev)
         }
+        persistState()
     }
 
     fun exitPreview() {
         _uiState.update { state ->
             state.copy(mode = SequenceDeckMode.BOARD, previewIndex = -1, noAvailableNotice = false)
         }
+        persistState()
     }
 
     fun startGuidedShare() {
@@ -190,10 +288,12 @@ class SequenceDeckViewModel : ViewModel() {
                 noAvailableNotice = false
             )
         }
+        persistState()
     }
 
     fun markChooserActive(active: Boolean) {
         _uiState.update { it.copy(chooserActive = active) }
+        persistState()
     }
 
     fun markCurrentCompleteAndContinue() {
@@ -201,10 +301,12 @@ class SequenceDeckViewModel : ViewModel() {
             val current = state.items.getOrNull(state.guidedShareIndex) ?: return@update state
             advanceGuidedShare(state.copy(completedIds = state.completedIds + current.id))
         }
+        persistState()
     }
 
     fun shareCurrentAgain() {
         _uiState.update { it.copy(chooserActive = false) }
+        persistState()
     }
 
     fun skipCurrentItem() {
@@ -212,6 +314,7 @@ class SequenceDeckViewModel : ViewModel() {
             val current = state.items.getOrNull(state.guidedShareIndex) ?: return@update state
             advanceGuidedShare(state.copy(skippedIds = state.skippedIds + current.id))
         }
+        persistState()
     }
 
     fun markCurrentUnavailable() {
@@ -219,6 +322,7 @@ class SequenceDeckViewModel : ViewModel() {
             val current = state.items.getOrNull(state.guidedShareIndex) ?: return@update state
             advanceGuidedShare(state.copy(unavailableIds = state.unavailableIds + current.id))
         }
+        persistState()
     }
 
     fun guidedSharePrevious() {
@@ -227,6 +331,7 @@ class SequenceDeckViewModel : ViewModel() {
             val prev = previousAvailableIndex(state.items, state.guidedShareIndex)
             if (prev == -1) state else state.copy(guidedShareIndex = prev)
         }
+        persistState()
     }
 
     fun exitGuidedShare() {
@@ -241,6 +346,7 @@ class SequenceDeckViewModel : ViewModel() {
                 noAvailableNotice = false
             )
         }
+        persistState()
     }
 
     // --- Text Card Logic ---
@@ -252,6 +358,7 @@ class SequenceDeckViewModel : ViewModel() {
                 editingTextCardId = id
             )
         }
+        persistState()
     }
 
     fun saveTextCard(id: String?, title: String, style: TextCardStyle): Boolean {
@@ -300,6 +407,7 @@ class SequenceDeckViewModel : ViewModel() {
                 )
             }
         }
+        persistState()
         return saved
     }
 
@@ -310,6 +418,7 @@ class SequenceDeckViewModel : ViewModel() {
                 editingTextCardId = null
             )
         }
+        persistState()
     }
 
     fun handleBackPress(): Boolean {

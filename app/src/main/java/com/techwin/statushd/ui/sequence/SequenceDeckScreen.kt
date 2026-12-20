@@ -3,11 +3,15 @@ package com.techwin.statushd.ui.sequence
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -20,7 +24,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -28,6 +36,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Videocam
@@ -36,13 +45,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -98,11 +113,13 @@ fun SequenceDeckScreen(
                 onPreviewAll = { viewModel.startPreview() },
                 onShareAll = viewModel::startGuidedShare,
                 onAddTextCard = { viewModel.startEditTextCard(null) },
+                onAddImportedMedia = viewModel::addMediaItems,
                 onMoveEarlier = viewModel::moveEarlier,
                 onMoveLater = viewModel::moveLater,
                 onMoveToBeginning = viewModel::moveToBeginning,
                 onMoveToEnd = viewModel::moveToEnd,
                 onRemove = viewModel::remove,
+                onUpdateCaption = viewModel::updateItemCaption,
                 onPreviewItem = { item -> viewModel.startPreview(item.id) },
                 onEditItem = { item -> viewModel.startEditTextCard(item.id) }
             )
@@ -136,6 +153,8 @@ fun SequenceDeckScreen(
                 onDone = viewModel::markCurrentCompleteAndContinue,
                 onShareAgain = viewModel::shareCurrentAgain,
                 onSkip = viewModel::skipCurrentItem,
+                onResetProgress = viewModel::resetGuidedShareProgress,
+                onUpdateCaption = viewModel::updateItemCaption,
                 onUnavailable = viewModel::markCurrentUnavailable,
                 onExit = viewModel::exitGuidedShare,
                 viewModel = viewModel
@@ -163,15 +182,38 @@ private fun BoardContent(
     onPreviewAll: () -> Unit,
     onShareAll: () -> Unit,
     onAddTextCard: () -> Unit,
+    onAddImportedMedia: (List<SequenceMediaItem>) -> Unit,
     onMoveEarlier: (String) -> Unit,
     onMoveLater: (String) -> Unit,
     onMoveToBeginning: (String) -> Unit,
     onMoveToEnd: (String) -> Unit,
     onRemove: (String) -> Unit,
+    onUpdateCaption: (String, String) -> Unit,
     onPreviewItem: (SequenceDeckItem) -> Unit,
     onEditItem: (SequenceDeckItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val pickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            val newItems = uris.mapIndexed { idx, uri ->
+                SequenceMediaItem(
+                    id = uri.toString(),
+                    ordinal = uiState.items.size + idx,
+                    mediaType = if (uri.toString().contains("video", ignoreCase = true)) {
+                        SequenceMediaType.VIDEO
+                    } else {
+                        SequenceMediaType.PHOTO
+                    },
+                    durationMs = null,
+                    availability = SequenceAvailability.AVAILABLE
+                )
+            }
+            onAddImportedMedia(newItems)
+        }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -214,6 +256,12 @@ private fun BoardContent(
                 onPreviewAll = onPreviewAll,
                 onShareAll = onShareAll,
                 onAddTextCard = onAddTextCard,
+                onImportMedia = {
+                    pickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                    )
+                },
+                canAddMore = uiState.items.size < SequenceDeckViewModel.MAX_ITEMS,
                 canAddTextCard = uiState.items.size < SequenceDeckViewModel.MAX_ITEMS && uiState.textCardCount < TextCardPolicy.MAX_DECK_TEXT_CARDS
             )
 
@@ -227,7 +275,7 @@ private fun BoardContent(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 itemsIndexed(
                     items = uiState.items,
@@ -237,6 +285,8 @@ private fun BoardContent(
                         item = item,
                         index = index,
                         totalCount = uiState.items.size,
+                        caption = uiState.captions[item.id] ?: "",
+                        onUpdateCaption = { caption -> onUpdateCaption(item.id, caption) },
                         onMoveEarlier = { onMoveEarlier(item.id) },
                         onMoveLater = { onMoveLater(item.id) },
                         onMoveToBeginning = { onMoveToBeginning(item.id) },
@@ -261,6 +311,8 @@ private fun SequenceDeckControls(
     onPreviewAll: () -> Unit,
     onShareAll: () -> Unit,
     onAddTextCard: () -> Unit,
+    onImportMedia: () -> Unit,
+    canAddMore: Boolean,
     canAddTextCard: Boolean
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -328,16 +380,21 @@ private fun SequenceDeckControls(
             Button(onClick = onShareAll, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.Share, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.sequence_guided_share))
+                Text("Start Posting")
             }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Start
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedButton(onClick = onAddTextCard, enabled = canAddTextCard) {
+            OutlinedButton(onClick = onImportMedia, enabled = canAddMore, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Import Media")
+            }
+            OutlinedButton(onClick = onAddTextCard, enabled = canAddTextCard, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.TextFields, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.sequence_text_card_add))
             }
         }
@@ -375,6 +432,8 @@ private fun SequenceDeckItemCard(
     item: SequenceDeckItem,
     index: Int,
     totalCount: Int,
+    caption: String,
+    onUpdateCaption: (String) -> Unit,
     onMoveEarlier: () -> Unit,
     onMoveLater: () -> Unit,
     onMoveToBeginning: () -> Unit,
@@ -383,221 +442,202 @@ private fun SequenceDeckItemCard(
     onPreview: () -> Unit,
     onEdit: () -> Unit
 ) {
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
+    val haptic = LocalHapticFeedback.current
+
     val isPhoto = item is SequenceMediaItem && item.mediaType == SequenceMediaType.PHOTO
     val isVideo = item is SequenceMediaItem && item.mediaType == SequenceMediaType.VIDEO
     val isTextCard = item is SequenceTextCardItem
     val isUnavailable = item.availability == SequenceAvailability.UNAVAILABLE
 
-    val itemContentDescription = if (isTextCard) {
-        val styleRes = when ((item as SequenceTextCardItem).style) {
-            TextCardStyle.SIGNAL -> R.string.sequence_text_card_row_desc_signal
-            TextCardStyle.JOURNAL -> R.string.sequence_text_card_row_desc_journal
-            TextCardStyle.TERMINAL -> R.string.sequence_text_card_row_desc_terminal
-        }
-        stringResource(styleRes, index + 1, totalCount)
-    } else null
-
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics {
-                itemContentDescription?.let { contentDescription = it }
-            },
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Index Badge
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "#${index + 1}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+
+                    // Chips
+                    AssistChip(
+                        onClick = {},
+                        label = {
+                            Text(
+                                when {
+                                    isPhoto -> "Photo"
+                                    isVideo -> "Video"
+                                    else -> "Text Card"
+                                }
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = when {
+                                    isPhoto -> Icons.Default.Image
+                                    isVideo -> Icons.Default.Videocam
+                                    else -> Icons.Default.TextFields
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    )
+
+                    if (isTextCard) {
+                        val card = item as SequenceTextCardItem
+                        AssistChip(
+                            onClick = onEdit,
+                            label = { Text(card.style.name) },
+                            leadingIcon = {
+                                Icon(Icons.Default.Edit, contentDescription = "Edit text card", modifier = Modifier.size(16.dp))
+                            }
+                        )
+                    }
+
+                    if (isUnavailable) {
+                        AssistChip(
+                            onClick = {},
+                            label = { Text("Missing") },
+                            colors = AssistChipDefaults.assistChipColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                labelColor = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = "Remove item",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+
+            if (isTextCard) {
+                Text(
+                    text = (item as SequenceTextCardItem).title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+
+            // Caption / Note Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = caption,
+                    onValueChange = onUpdateCaption,
+                    label = { Text("Caption / Note") },
+                    placeholder = { Text("Add status text or note...") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+
+                IconButton(
+                    onClick = {
+                        if (caption.isNotBlank()) {
+                            clipboardManager.setText(AnnotatedString(caption))
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            Toast.makeText(context, "Caption copied to clipboard", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ContentCopy,
+                        contentDescription = "Copy caption",
+                        tint = if (caption.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                    )
+                }
+            }
+
+            // Reordering Controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    isPhoto -> MaterialTheme.colorScheme.primaryContainer
-                                    isVideo -> MaterialTheme.colorScheme.secondaryContainer
-                                    else -> MaterialTheme.colorScheme.tertiaryContainer
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = when {
-                                isPhoto -> Icons.Default.Image
-                                isVideo -> Icons.Default.Videocam
-                                else -> Icons.Default.TextFields
-                            },
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = when {
-                                isPhoto -> MaterialTheme.colorScheme.primary
-                                isVideo -> MaterialTheme.colorScheme.secondary
-                                else -> MaterialTheme.colorScheme.tertiary
-                            }
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column {
-                        Text(
-                            text = stringResource(
-                                R.string.sequence_deck_item_count,
-                                index + 1,
-                                totalCount
-                            ),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        if (isUnavailable) {
-                            Text(
-                                text = stringResource(R.string.sequence_unavailable),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        } else if (isPhoto) {
-                            Text(
-                                text = stringResource(R.string.sequence_photo_label),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else if (isVideo) {
-                            Text(
-                                text = stringResource(
-                                    R.string.sequence_video_with_duration,
-                                    item.previewDurationMs?.let { formatDuration(it) }
-                                        ?: stringResource(R.string.sequence_unknown_duration)
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else if (isTextCard) {
-                            Text(
-                                text = stringResource(R.string.sequence_text_card_label),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.tertiary
-                            )
-                            Text(
-                                text = (item as SequenceTextCardItem).title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            val styleString = when ((item as SequenceTextCardItem).style) {
-                                TextCardStyle.SIGNAL -> stringResource(R.string.sequence_text_card_subtitle_signal)
-                                TextCardStyle.JOURNAL -> stringResource(R.string.sequence_text_card_subtitle_journal)
-                                TextCardStyle.TERMINAL -> stringResource(R.string.sequence_text_card_subtitle_terminal)
-                            }
-                            Text(
-                                text = styleString,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-
-                Row {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     IconButton(
                         onClick = onMoveToBeginning,
                         enabled = index > 0,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.KeyboardDoubleArrowUp,
-                            contentDescription = stringResource(R.string.sequence_action_move_to_beginning),
-                            tint = reorderTint(index > 0)
-                        )
+                        Icon(Icons.Default.KeyboardDoubleArrowUp, contentDescription = "Move to top")
                     }
                     IconButton(
                         onClick = onMoveEarlier,
                         enabled = index > 0,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.KeyboardArrowUp,
-                            contentDescription = stringResource(R.string.sequence_action_move_earlier),
-                            tint = reorderTint(index > 0)
-                        )
+                        Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move earlier")
                     }
                     IconButton(
                         onClick = onMoveLater,
                         enabled = index < totalCount - 1,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.KeyboardArrowDown,
-                            contentDescription = stringResource(R.string.sequence_action_move_later),
-                            tint = reorderTint(index < totalCount - 1)
-                        )
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Move later")
                     }
                     IconButton(
                         onClick = onMoveToEnd,
                         enabled = index < totalCount - 1,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.KeyboardDoubleArrowDown,
-                            contentDescription = stringResource(R.string.sequence_action_move_to_end),
-                            tint = reorderTint(index < totalCount - 1)
-                        )
-                    }
-                    IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.sequence_action_remove),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Icon(Icons.Default.KeyboardDoubleArrowDown, contentDescription = "Move to bottom")
                     }
                 }
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                if (isTextCard) {
-                    OutlinedButton(onClick = onEdit, enabled = !isUnavailable) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.sequence_text_card_edit))
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                FilledTonalButton(onClick = onPreview, enabled = !isUnavailable) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.sequence_preview))
+                OutlinedButton(onClick = onPreview) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Preview")
                 }
             }
         }
     }
-}
-
-@Composable
-private fun reorderTint(enabled: Boolean) = if (enabled) {
-    MaterialTheme.colorScheme.onSurfaceVariant
-} else {
-    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -611,161 +651,100 @@ private fun PreviewContent(
     onExit: () -> Unit,
     onOpen: (SequenceDeckItem) -> Unit
 ) {
-    val items = uiState.items
+    val currentItem = uiState.currentPreviewItem
     val index = uiState.previewIndex
-    val hasPrevious = hasAvailableBefore(items, index)
-    val hasNext = hasAvailableAfter(items, index)
-    val transitionMs = FlowDeckMotion.resolveDuration(FlowDeckMotion.QUICK_MS, reducedMotion)
-    val context = LocalContext.current
+    val totalCount = uiState.items.size
+
+    val transitionMs = FlowDeckMotion.resolveDuration(180, reducedMotion)
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        stringResource(
-                            R.string.sequence_deck_item_count,
-                            (index + 1).coerceAtLeast(1),
-                            items.size
-                        )
+                        "Item ${(index + 1).coerceAtLeast(1)} of $totalCount"
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onExit) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.sequence_exit_preview)
-                        )
+                    IconButton(onClick = onExit, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.sequence_exit_preview))
                     }
                 }
             )
         }
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(padding),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                Crossfade(
-                    targetState = index,
-                    animationSpec = tween(durationMillis = transitionMs),
-                    label = "PreviewTransition"
-                ) {
-                    val shown = items.getOrNull(it)
-                    when {
-                        shown == null -> {
-                            Text(
-                                text = stringResource(R.string.sequence_end_of_sequence),
-                                style = MaterialTheme.typography.headlineMedium
+            if (currentItem != null) {
+                Crossfade(targetState = currentItem, animationSpec = tween(transitionMs), label = "PreviewCrossfade") { item ->
+                    val creation = resolveAvailable(item)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (item is SequenceTextCardItem) {
+                            val layoutRes = TextCardLayoutPolicy.calculateLayout(item.title, item.style)
+                            if (layoutRes is LayoutResult.Success) {
+                                TextCardPreviewView(
+                                    layout = layoutRes.layout,
+                                    contentDescription = item.title,
+                                    modifier = Modifier.fillMaxWidth(0.85f)
+                                )
+                            }
+                        } else if (creation != null) {
+                            AsyncImage(
+                                model = creation.outputUri,
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
                             )
-                        }
-                        shown.availability == SequenceAvailability.UNAVAILABLE -> {
+                        } else {
                             Text(
-                                text = stringResource(R.string.sequence_preview_unavailable),
+                                stringResource(R.string.sequence_item_unavailable, index + 1),
                                 color = MaterialTheme.colorScheme.error
                             )
-                        }
-                        shown is SequenceMediaItem && shown.mediaType == SequenceMediaType.PHOTO -> {
-                            val creation = resolveAvailable(shown)
-                            if (creation == null) {
-                                Text(
-                                    text = stringResource(R.string.sequence_preview_unavailable),
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            } else {
-                                AsyncImage(
-                                    model = creation.outputUri,
-                                    contentDescription = stringResource(R.string.sequence_photo_preview_label),
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                        }
-                        shown is SequenceTextCardItem -> {
-                            val layoutRes = TextCardLayoutPolicy.calculateLayout(shown.title, shown.style)
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                if (layoutRes is LayoutResult.Success) {
-                                    TextCardPreviewView(
-                                        layout = layoutRes.layout,
-                                        contentDescription = context.getString(
-                                            when (shown.style) {
-                                                TextCardStyle.SIGNAL -> R.string.sequence_text_card_preview_desc_signal
-                                                TextCardStyle.JOURNAL -> R.string.sequence_text_card_preview_desc_journal
-                                                TextCardStyle.TERMINAL -> R.string.sequence_text_card_preview_desc_terminal
-                                            },
-                                            shown.title
-                                        ),
-                                        modifier = Modifier.fillMaxWidth(0.8f)
-                                    )
-                                } else {
-                                    Text(
-                                        text = stringResource(R.string.sequence_text_card_render_failed),
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                                Spacer(Modifier.height(16.dp))
-                                Text(
-                                    text = stringResource(R.string.sequence_text_card_duration_note),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 32.dp)
-                                )
-                            }
-                        }
-                        else -> {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(
-                                    Icons.Default.Videocam,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(64.dp)
-                                )
-                                Spacer(Modifier.height(16.dp))
-                                Text(
-                                    text = stringResource(
-                                        R.string.sequence_video_with_duration,
-                                        shown.previewDurationMs?.let { formatDuration(it) }
-                                            ?: stringResource(R.string.sequence_unknown_duration)
-                                    )
-                                )
-                                Spacer(Modifier.height(24.dp))
-                                Button(onClick = { onOpen(shown) }) {
-                                    Text(stringResource(R.string.sequence_open_video))
-                                }
-                            }
                         }
                     }
                 }
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 24.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(onClick = onPrevious, enabled = hasPrevious) {
+                IconButton(
+                    onClick = onPrevious,
+                    enabled = hasAvailableBefore(uiState.items, index),
+                    modifier = Modifier.size(56.dp)
+                ) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(R.string.sequence_previous)
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.sequence_previous))
                 }
 
-                Button(onClick = onNext, enabled = hasNext) {
-                    Text(stringResource(R.string.sequence_next))
-                    Spacer(Modifier.width(8.dp))
+                if (currentItem != null && resolveAvailable(currentItem) != null) {
+                    FilledTonalButton(onClick = { onOpen(currentItem) }) {
+                        Text("Open")
+                    }
+                }
+
+                IconButton(
+                    onClick = onNext,
+                    enabled = hasAvailableAfter(uiState.items, index),
+                    modifier = Modifier.size(56.dp)
+                ) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = stringResource(R.string.sequence_next)
@@ -785,24 +764,32 @@ private fun GuidedShareContent(
     onDone: () -> Unit,
     onShareAgain: () -> Unit,
     onSkip: () -> Unit,
+    onResetProgress: () -> Unit,
+    onUpdateCaption: (String, String) -> Unit,
     onUnavailable: () -> Unit,
     onExit: () -> Unit,
     viewModel: SequenceDeckViewModel
 ) {
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
+    val haptic = LocalHapticFeedback.current
+    val coroutineScope = rememberCoroutineScope()
+
+    var renderError by remember { mutableStateOf(false) }
+    var renderErrorMsg by remember { mutableStateOf<String?>(null) }
+
     val currentItem = uiState.currentGuidedShareItem
     val index = uiState.guidedShareIndex
     val totalCount = uiState.items.size
-    val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    var renderError by remember { mutableStateOf(false) }
-    var renderErrorMsg by remember { mutableStateOf<String?>(null) }
+
+    val isComplete = uiState.isGuidedShareComplete || currentItem == null
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.sequence_guided_share_title)) },
+                title = { Text("Story Posting Queue") },
                 navigationIcon = {
-                    IconButton(onClick = onExit) {
+                    IconButton(onClick = onExit, modifier = Modifier.size(48.dp)) {
                         Icon(
                             Icons.Default.Close,
                             contentDescription = stringResource(R.string.sequence_exit_guided_share)
@@ -816,128 +803,290 @@ private fun GuidedShareContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            if (uiState.isGuidedShareComplete || currentItem == null) {
-                Text(
-                    text = stringResource(R.string.sequence_complete_title),
-                    style = MaterialTheme.typography.headlineMedium
-                )
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    pluralStringResource(
-                        R.plurals.sequence_summary_shared,
-                        uiState.completedIds.size,
-                        uiState.completedIds.size
-                    )
-                )
-                Text(
-                    pluralStringResource(
-                        R.plurals.sequence_summary_skipped,
-                        uiState.skippedIds.size,
-                        uiState.skippedIds.size
-                    )
-                )
-                Text(
-                    pluralStringResource(
-                        R.plurals.sequence_summary_unavailable,
-                        uiState.unavailableIds.size,
-                        uiState.unavailableIds.size
-                    )
-                )
-                Spacer(Modifier.height(32.dp))
-                Button(onClick = onExit) {
-                    Text(stringResource(R.string.sequence_return_to_deck))
-                }
-            } else if (currentItem.availability == SequenceAvailability.UNAVAILABLE ||
-                (currentItem is SequenceMediaItem && resolveAvailable(currentItem) == null)
-            ) {
-                Text(
-                    text = stringResource(R.string.sequence_item_unavailable, index + 1),
-                    color = MaterialTheme.colorScheme.error
-                )
-                Spacer(Modifier.height(24.dp))
-                Button(onClick = onUnavailable) {
-                    Text(stringResource(R.string.sequence_next_available))
-                }
-            } else if (uiState.chooserActive) {
-                Text(
-                    text = stringResource(R.string.sequence_chooser_confirm, index + 1),
-                    style = MaterialTheme.typography.titleLarge
-                )
-                Spacer(Modifier.height(32.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Button(onClick = onDone) {
-                        Text(stringResource(R.string.sequence_done_continue))
-                    }
-                    OutlinedButton(onClick = onShareAgain) {
-                        Text(stringResource(R.string.sequence_share_again))
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-                OutlinedButton(onClick = onSkip) {
-                    Text(stringResource(R.string.sequence_skip))
-                }
-            } else if (renderError) {
-                val errorText = when (renderErrorMsg) {
-                    "NotEnoughTemporarySpace" -> stringResource(R.string.sequence_text_card_error_storage)
-                    else -> stringResource(R.string.sequence_text_card_render_failed)
-                }
-                Text(
-                    text = errorText,
-                    color = MaterialTheme.colorScheme.error
-                )
-                Spacer(Modifier.height(24.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Button(onClick = { renderError = false; renderErrorMsg = null }) {
-                        Text(stringResource(R.string.sequence_text_card_try_again))
-                    }
-                    OutlinedButton(onClick = onSkip) {
-                        Text(stringResource(R.string.sequence_skip))
+            if (isComplete) {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Text(
+                            text = "Story Posting Complete!",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Shared ${uiState.completedIds.size} of $totalCount items.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(top = 8.dp)
+                        ) {
+                            OutlinedButton(onClick = onResetProgress) {
+                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Reset Progress")
+                            }
+                            Button(onClick = onExit) {
+                                Text(stringResource(R.string.sequence_return_to_deck))
+                            }
+                        }
                     }
                 }
             } else {
-                Text(stringResource(R.string.sequence_deck_item_count, index + 1, totalCount))
-                Spacer(Modifier.height(32.dp))
-                Button(
-                    onClick = {
-                        if (currentItem is SequenceTextCardItem) {
-                            coroutineScope.launch {
-                                val result = withContext(Dispatchers.IO) {
-                                    val renderResult = TextCardRenderer.render(currentItem)
-                                    if (renderResult is TextCardRenderResult.Success) {
-                                        TextCardStorage.storeRenderedCard(context, renderResult.bitmap)
-                                    } else {
-                                        TextCardStorageResult.Failure("RenderFailed")
+                // Progress Tracker
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Posting item ${index + 1} of $totalCount",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "${((index + 1) * 100) / totalCount}%",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    LinearProgressIndicator(
+                        progress = { (index + 1).toFloat() / totalCount.toFloat() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                    )
+                }
+
+                // Active Item Card
+                val activeCaption = uiState.captions[currentItem.id] ?: ""
+
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = "Item #${index + 1}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+
+                            OutlinedButton(onClick = onResetProgress) {
+                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Reset")
+                            }
+                        }
+
+                        // Caption & Copy Button
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = activeCaption,
+                                onValueChange = { onUpdateCaption(currentItem.id, it) },
+                                label = { Text("Caption for this story item") },
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            IconButton(
+                                onClick = {
+                                    if (activeCaption.isNotBlank()) {
+                                        clipboardManager.setText(AnnotatedString(activeCaption))
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        Toast.makeText(context, "Caption copied to clipboard", Toast.LENGTH_SHORT).show()
                                     }
-                                }
-                                if (result is TextCardStorageResult.Success) {
-                                    val chooser = TextCardShareIntents.createShareChooser(result.uri)
-                                    context.startActivity(chooser)
-                                    viewModel.markChooserActive(true)
+                                },
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.ContentCopy,
+                                    contentDescription = "Copy caption",
+                                    tint = if (activeCaption.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                )
+                            }
+                        }
+
+                        // Primary Share Button
+                        Button(
+                            onClick = {
+                                if (currentItem is SequenceTextCardItem) {
+                                    coroutineScope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            val renderResult = TextCardRenderer.render(currentItem)
+                                            if (renderResult is TextCardRenderResult.Success) {
+                                                TextCardStorage.storeRenderedCard(context, renderResult.bitmap)
+                                            } else {
+                                                TextCardStorageResult.Failure("RenderFailed")
+                                            }
+                                        }
+                                        if (result is TextCardStorageResult.Success) {
+                                            val chooser = TextCardShareIntents.createShareChooser(result.uri)
+                                            context.startActivity(chooser)
+                                            viewModel.markChooserActive(true)
+                                        } else {
+                                            renderErrorMsg = (result as? TextCardStorageResult.Failure)?.reason
+                                            renderError = true
+                                        }
+                                    }
                                 } else {
-                                    renderErrorMsg = (result as? TextCardStorageResult.Failure)?.reason
-                                    renderError = true
+                                    onShare(currentItem)
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Share this item", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+
+                        if (uiState.chooserActive) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(onClick = onDone, modifier = Modifier.weight(1f)) {
+                                    Text("Mark Shared & Continue")
+                                }
+                                OutlinedButton(onClick = onShareAgain) {
+                                    Text("Share Again")
                                 }
                             }
                         } else {
-                            onShare(currentItem)
+                            OutlinedButton(onClick = onSkip, modifier = Modifier.fillMaxWidth()) {
+                                Text("Skip this item")
+                            }
                         }
-                    },
-                    modifier = Modifier.size(120.dp),
-                    shape = CircleShape
-                ) {
-                    Icon(
-                        Icons.Default.Share,
-                        contentDescription = stringResource(R.string.sequence_share),
-                        modifier = Modifier.size(48.dp)
-                    )
+                    }
                 }
-                Spacer(Modifier.height(32.dp))
-                OutlinedButton(onClick = onSkip) {
-                    Text(stringResource(R.string.sequence_skip_item))
+
+                // Story Posting Queue Status List
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Queue Status",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    uiState.items.forEachIndexed { itemIdx, deckItem ->
+                        val isCurrent = itemIdx == index
+                        val isShared = deckItem.id in uiState.completedIds
+                        val isSkipped = deckItem.id in uiState.skippedIds
+                        val isMissing = deckItem.id in uiState.unavailableIds
+
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surfaceContainerLow
+                            ),
+                            border = BorderStroke(
+                                width = if (isCurrent) 1.5.dp else 1.dp,
+                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "#${itemIdx + 1}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = if (deckItem is SequenceTextCardItem) deckItem.title else "Media item",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1
+                                    )
+                                }
+
+                                AssistChip(
+                                    onClick = {},
+                                    label = {
+                                        Text(
+                                            when {
+                                                isShared -> "Shared ✓"
+                                                isSkipped -> "Skipped -"
+                                                isMissing -> "Missing !"
+                                                isCurrent -> "Active •"
+                                                else -> "Pending"
+                                            }
+                                        )
+                                    },
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        containerColor = when {
+                                            isShared -> MaterialTheme.colorScheme.primaryContainer
+                                            isSkipped -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                            isMissing -> MaterialTheme.colorScheme.errorContainer
+                                            isCurrent -> MaterialTheme.colorScheme.secondaryContainer
+                                            else -> MaterialTheme.colorScheme.surfaceContainer
+                                        }
+                                    )
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -953,29 +1102,22 @@ private fun EditTextCardContent(
     onSave: (String, TextCardStyle) -> Unit,
     onExit: () -> Unit
 ) {
+    val context = LocalContext.current
     var title by remember { mutableStateOf(initialTitle) }
     var style by remember { mutableStateOf(initialStyle) }
     var showDiscardDialog by remember { mutableStateOf(false) }
-    val validation = TextCardPolicy.validateTitle(title)
-    val isValidValidation = validation is TextCardValidationResult.Valid
-    val transitionMs = FlowDeckMotion.resolveDuration(FlowDeckMotion.QUICK_MS, reducedMotion)
-    val context = LocalContext.current
 
-    val layoutRes = remember(title, style, isValidValidation) {
-        if (isValidValidation) {
-            TextCardLayoutPolicy.calculateLayout((validation as TextCardValidationResult.Valid).normalizedTitle, style)
+    val transitionMs = FlowDeckMotion.resolveDuration(180, reducedMotion)
+
+    val validation = remember(title) { TextCardPolicy.validateTitle(title) }
+    val isValid = validation is TextCardValidationResult.Valid
+
+    val layoutRes = remember(title, style, isValid) {
+        if (isValid) {
+            val valid = validation as TextCardValidationResult.Valid
+            TextCardLayoutPolicy.calculateLayout(valid.normalizedTitle, style)
         } else {
             null
-        }
-    }
-
-    val isValid = isValidValidation && layoutRes is LayoutResult.Success
-
-    BackHandler {
-        if (title != initialTitle || style != initialStyle) {
-            showDiscardDialog = true
-        } else {
-            onExit()
         }
     }
 
@@ -983,8 +1125,9 @@ private fun EditTextCardContent(
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },
             title = { Text(stringResource(R.string.sequence_text_card_discard_prompt)) },
+            text = { Text(stringResource(R.string.sequence_text_card_discard_prompt)) },
             confirmButton = {
-                Button(onClick = {
+                TextButton(onClick = {
                     showDiscardDialog = false
                     onExit()
                 }) {
@@ -992,7 +1135,7 @@ private fun EditTextCardContent(
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { showDiscardDialog = false }) {
+                TextButton(onClick = { showDiscardDialog = false }) {
                     Text(stringResource(R.string.sequence_text_card_keep_editing))
                 }
             }
@@ -1010,7 +1153,7 @@ private fun EditTextCardContent(
                         } else {
                             onExit()
                         }
-                    }) {
+                    }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Default.Close, contentDescription = stringResource(R.string.sequence_back))
                     }
                 },
@@ -1138,7 +1281,7 @@ private fun TextCardPreviewView(
     contentDescription: String,
     modifier: Modifier = Modifier
 ) {
-    val backgroundColor = androidx.compose.ui.graphics.Color(layout.backgroundColor)
+    val backgroundColor = Color(layout.backgroundColor)
 
     BoxWithConstraints(
         modifier = modifier
@@ -1156,8 +1299,8 @@ private fun TextCardPreviewView(
         val titleTopDp = (layout.titleBounds.top * scale).dp
         val titleFontSizeSp = with(density) { (layout.titleSizePx * scale).toSp() }
 
-        val accentColor = androidx.compose.ui.graphics.Color(layout.accentColor)
-        val titleColor = androidx.compose.ui.graphics.Color(layout.titleColor)
+        val accentColor = Color(layout.accentColor)
+        val titleColor = Color(layout.titleColor)
 
         Box(modifier = Modifier.fillMaxSize()) {
             val accentWidthDp = (layout.accentBounds.width() * scale).dp
@@ -1176,7 +1319,6 @@ private fun TextCardPreviewView(
                     )
                 }
                 TextCardStyle.TERMINAL -> {
-                    // Border panel around prompt and title
                     Box(
                         modifier = Modifier
                             .offset(x = accentLeftDp, y = accentTopDp)

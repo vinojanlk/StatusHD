@@ -48,15 +48,29 @@ fun SavedStatusScreen(
     onOptimizeVideo: (Uri, Long, Int, Int, Int) -> Unit = { _, _, _, _, _ -> }
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val autoLaunchPicker by viewModel.autoLaunchPicker.collectAsState()
     val context = LocalContext.current
 
     val treeLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri: Uri? ->
-        uri?.let {
-            val docId = try { DocumentsContract.getTreeDocumentId(it) } catch (_: Exception) { "" }
+        if (uri != null) {
+            val docId = try { DocumentsContract.getTreeDocumentId(uri) } catch (_: Exception) { "" }
             val folderName = if (docId.contains(":")) docId.substringAfter(":") else "Status Folder"
-            viewModel.selectFolder(it, folderName)
+            viewModel.selectFolder(uri, folderName)
+        } else {
+            viewModel.onFolderPickerCanceled()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.onDestinationActivated()
+    }
+
+    LaunchedEffect(autoLaunchPicker) {
+        if (autoLaunchPicker) {
+            viewModel.consumeAutoLaunchPicker()
+            treeLauncher.launch(SavedStatusViewModel.buildInitialStatusFolderUri())
         }
     }
 
@@ -70,71 +84,7 @@ fun SavedStatusScreen(
                 }
             }
 
-            SavedStatusUiState.NoFolderSelected -> {
-                Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Icon(
-                        imageVector = Icons.Default.FolderOpen,
-                        contentDescription = null,
-                        modifier = Modifier.size(64.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "Saved Status Viewer",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Select your status media folder to view and save statuses.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-
-                    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Folder Navigation Guidance", fontWeight = FontWeight.Bold)
-                            Text(
-                                "Open Internal storage → Android → media → com.whatsapp → WhatsApp → Media → .Statuses",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                "For WhatsApp Business, locate under com.whatsapp.w4b",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(
-                        onClick = { treeLauncher.launch(SavedStatusViewModel.buildInitialStatusFolderUri()) },
-                        modifier = Modifier.fillMaxWidth().height(56.dp)
-                    ) {
-                        Text("Choose status folder", style = MaterialTheme.typography.titleMedium)
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        "FrameForge reads only the folder you select. FrameForge does not read chats, contacts or messages.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        "FrameForge is an independent project and is not affiliated with, endorsed by or sponsored by WhatsApp or Meta.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-
+            SavedStatusUiState.NoFolderSelected,
             SavedStatusUiState.PermissionLost -> {
                 Column(
                     modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -142,21 +92,28 @@ fun SavedStatusScreen(
                     verticalArrangement = Arrangement.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Warning,
+                        imageVector = Icons.Default.FolderOpen,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(64.dp)
+                        modifier = Modifier.size(56.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        "Folder access was removed. Choose the folder again.",
+                        text = "No statuses loaded",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Button(onClick = { treeLauncher.launch(SavedStatusViewModel.buildInitialStatusFolderUri()) }) {
-                        Text("Choose status folder")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Tap retry to load available status media.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(20.dp))
+                    Button(onClick = { viewModel.refreshItems(isUserInitiated = true) }) {
+                        Text("Retry")
                     }
                 }
             }

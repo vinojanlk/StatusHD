@@ -18,6 +18,7 @@ sealed interface SavedStatusUiState {
         val isSaveError: Boolean = false,
         val isConsentGiven: Boolean = false,
         val showConsentDialog: Boolean = false,
+        val isDirectAccess: Boolean = false,
     ) : SavedStatusUiState
     data class Error(val message: String) : SavedStatusUiState
 }

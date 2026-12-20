@@ -2,6 +2,10 @@ package com.techwin.statushd.ui
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +36,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,6 +46,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -52,6 +62,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.techwin.statushd.R
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.techwin.statushd.BatchPhotoSelectionPolicy
@@ -62,11 +75,14 @@ import com.techwin.statushd.PhotoViewModel
 import com.techwin.statushd.VideoViewModel
 import com.techwin.statushd.feature.recent.RecentCreationAvailability
 import com.techwin.statushd.feature.recent.RecentCreationsViewModel
+import com.techwin.statushd.feature.status.MediaAccessState
+import com.techwin.statushd.feature.status.MediaPermissionPolicy
 import com.techwin.statushd.feature.status.SavedStatusViewModel
 import com.techwin.statushd.ui.components.FrameForgeBrandHeader
 import com.techwin.statushd.ui.components.FrameForgeBrandMark
 import com.techwin.statushd.ui.components.ThemeModeOrb
 import com.techwin.statushd.ui.components.VinojanSignaturePlate
+import com.techwin.statushd.ui.components.isSystemReducedMotion
 import com.techwin.statushd.ui.navigation.CreateWorkflow
 import com.techwin.statushd.ui.navigation.FrameForgeCreateScreen
 import com.techwin.statushd.ui.navigation.FrameForgeDestination
@@ -149,8 +165,37 @@ fun StatusHdApp(
         isCaptionStudioIntegrated = true
     )
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasRequestedMediaPermissions by rememberSaveable { mutableStateOf(false) }
+
+    val mediaPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ ->
+        val updated = MediaPermissionPolicy.checkAccessState(context)
+        savedStatusViewModel.onMediaPermissionStateChanged(updated)
+    }
+
     LaunchedEffect(Unit) {
         recentCreationsViewModel.reconcileAvailability()
+        val currentAccess = MediaPermissionPolicy.checkAccessState(context)
+        savedStatusViewModel.onMediaPermissionStateChanged(currentAccess)
+        if (!hasRequestedMediaPermissions && currentAccess == MediaAccessState.DENIED) {
+            hasRequestedMediaPermissions = true
+            mediaPermissionLauncher.launch(MediaPermissionPolicy.requiredPermissions())
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val updated = MediaPermissionPolicy.checkAccessState(context)
+                savedStatusViewModel.onMediaPermissionStateChanged(updated)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     LaunchedEffect(navState.pendingToolRequest, photoUiState) {
@@ -655,33 +700,151 @@ fun StatusHdApp(
 
         if (showAbout) {
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            val isReducedMotion = isSystemReducedMotion()
+
             ModalBottomSheet(
                 onDismissRequest = { showAbout = false },
                 sheetState = sheetState,
                 containerColor = MaterialTheme.colorScheme.surface,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant
             ) {
-                Column(
+                var isSheetVisible by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    isSheetVisible = true
+                }
+
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                        .drawBehind {
+                            // Top edge rim highlight
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.2f),
+                                start = Offset(0f, 0f),
+                                end = Offset(size.width, 0f),
+                                strokeWidth = 1.5.dp.toPx()
+                            )
+                            // Soft radial aura behind header
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        Color(0xFF26C6DA).copy(alpha = 0.08f),
+                                        Color(0xFF00897B).copy(alpha = 0.04f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(size.width / 2f, 60.dp.toPx()),
+                                    radius = 200.dp.toPx()
+                                ),
+                                center = Offset(size.width / 2f, 60.dp.toPx()),
+                                radius = 200.dp.toPx()
+                            )
+                        }
                 ) {
-                    Text(
-                        text = "About FrameForge",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Prepare. Create. Share.",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text("FrameForge prepares media locally on your device.")
-                    Text("Messaging platforms may apply additional compression.")
-                    Text("FrameForge is an independent project and is not affiliated with, endorsed by or sponsored by WhatsApp or Meta.")
-                    VinojanSignaturePlate()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        // Stagger 0: Header Title
+                        val anim0 by animateFloatAsState(
+                            targetValue = if (isSheetVisible || isReducedMotion) 1f else 0f,
+                            animationSpec = tween(durationMillis = 300, delayMillis = 0),
+                            label = "stagger0"
+                        )
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                alpha = anim0
+                                translationY = (16.dp * (1f - anim0)).toPx()
+                            }
+                        ) {
+                            Text(
+                                text = "About FrameForge",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        // Stagger 1: Tagline
+                        val anim1 by animateFloatAsState(
+                            targetValue = if (isSheetVisible || isReducedMotion) 1f else 0f,
+                            animationSpec = tween(durationMillis = 300, delayMillis = 40),
+                            label = "stagger1"
+                        )
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                alpha = anim1
+                                translationY = (16.dp * (1f - anim1)).toPx()
+                            }
+                        ) {
+                            Text(
+                                text = "Prepare. Create. Share.",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        // Stagger 2: Paragraph 1
+                        val anim2 by animateFloatAsState(
+                            targetValue = if (isSheetVisible || isReducedMotion) 1f else 0f,
+                            animationSpec = tween(durationMillis = 300, delayMillis = 80),
+                            label = "stagger2"
+                        )
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                alpha = anim2
+                                translationY = (16.dp * (1f - anim2)).toPx()
+                            }
+                        ) {
+                            Text("FrameForge prepares media locally on your device.")
+                        }
+
+                        // Stagger 3: Paragraph 2
+                        val anim3 by animateFloatAsState(
+                            targetValue = if (isSheetVisible || isReducedMotion) 1f else 0f,
+                            animationSpec = tween(durationMillis = 300, delayMillis = 120),
+                            label = "stagger3"
+                        )
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                alpha = anim3
+                                translationY = (16.dp * (1f - anim3)).toPx()
+                            }
+                        ) {
+                            Text("Messaging platforms may apply additional compression.")
+                        }
+
+                        // Stagger 4: Paragraph 3
+                        val anim4 by animateFloatAsState(
+                            targetValue = if (isSheetVisible || isReducedMotion) 1f else 0f,
+                            animationSpec = tween(durationMillis = 300, delayMillis = 160),
+                            label = "stagger4"
+                        )
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                alpha = anim4
+                                translationY = (16.dp * (1f - anim4)).toPx()
+                            }
+                        ) {
+                            Text("FrameForge is an independent project and is not affiliated with, endorsed by or sponsored by WhatsApp or Meta.")
+                        }
+
+                        // Stagger 5: Creator Signature Card
+                        val anim5 by animateFloatAsState(
+                            targetValue = if (isSheetVisible || isReducedMotion) 1f else 0f,
+                            animationSpec = tween(durationMillis = 350, delayMillis = 200),
+                            label = "stagger5"
+                        )
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                alpha = anim5
+                                translationY = (16.dp * (1f - anim5)).toPx()
+                            }
+                        ) {
+                            VinojanSignaturePlate()
+                        }
+                    }
                 }
             }
         }

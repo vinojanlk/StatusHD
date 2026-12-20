@@ -3,10 +3,19 @@ package com.techwin.statushd.ui.components
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,17 +37,28 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -82,6 +102,29 @@ fun VinojanSignaturePlate(
         )
     }
 
+    val infiniteTransition = rememberInfiniteTransition(label = "creatorSweep")
+    val sweepAngle by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(8000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "sweepAngle"
+    )
+
+    val activeBorderBrush = remember(sweepAngle) {
+        Brush.sweepGradient(
+            colors = listOf(
+                Color(0xFF00897B),
+                Color(0xFF26C6DA),
+                Color(0xFFFFB300),
+                Color(0xFF7C4DFF),
+                Color(0xFF00897B)
+            )
+        )
+    }
+
     val animTime = remember { Animatable(if (isReducedMotion) 1250f else 0f) }
 
     LaunchedEffect(Unit) {
@@ -99,28 +142,24 @@ fun VinojanSignaturePlate(
 
     val animTimeMs = animTime.value
 
-    // 0–180 ms: plate fades in subtly
     val plateAlpha = if (isReducedMotion) {
         1f
     } else {
         0.35f + (0.65f * ((animTimeMs - 0f) / 180f).coerceIn(0f, 1f))
     }
 
-    // 120–700 ms: signature letters reveal progressively from left to right
     val nameRevealProgress = if (isReducedMotion) {
         1f
     } else {
         ((animTimeMs - 120f) / 580f).coerceIn(0f, 1f)
     }
 
-    // 250–750 ms: gradient underline grows from 0% to 100%
     val underlineProgress = if (isReducedMotion) {
         1f
     } else {
         ((animTimeMs - 250f) / 500f).coerceIn(0f, 1f)
     }
 
-    // 650–1000 ms: technology chips fade and move upward by no more than 6 dp
     val chipsProgress = if (isReducedMotion) {
         1f
     } else {
@@ -129,7 +168,6 @@ fun VinojanSignaturePlate(
     val chipsAlpha = chipsProgress
     val chipsOffsetY = (6.dp * (1f - chipsProgress))
 
-    // 950–1250 ms: one small sparkle travels or appears near the final letter, fades out, stops
     val isSparkleActive = !isReducedMotion && (animTimeMs >= 950f) && (animTimeMs <= 1250f)
     val sparkleProgress = if (isSparkleActive) {
         ((animTimeMs - 950f) / 300f).coerceIn(0f, 1f)
@@ -151,6 +189,22 @@ fun VinojanSignaturePlate(
         0f
     }
 
+    // Interactive 3D Tilt state
+    var tiltRotX by remember { mutableFloatStateOf(0f) }
+    var tiltRotY by remember { mutableFloatStateOf(0f) }
+    var touchPos by remember { mutableStateOf<Offset?>(null) }
+
+    val rotXAnim by animateFloatAsState(
+        targetValue = if (isReducedMotion) 0f else tiltRotX,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "rotXAnim"
+    )
+    val rotYAnim by animateFloatAsState(
+        targetValue = if (isReducedMotion) 0f else tiltRotY,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "rotYAnim"
+    )
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -161,11 +215,85 @@ fun VinojanSignaturePlate(
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
         )
 
+        val tiltModifier = if (isReducedMotion) {
+            Modifier
+        } else {
+            Modifier.pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val cardSize = this.size
+                    if (cardSize.width > 0 && cardSize.height > 0) {
+                        val normX = ((down.position.x / cardSize.width.toFloat()) - 0.5f).coerceIn(-0.5f, 0.5f) * 2f
+                        val normY = ((down.position.y / cardSize.height.toFloat()) - 0.5f).coerceIn(-0.5f, 0.5f) * 2f
+                        tiltRotX = -normY * 4.5f
+                        tiltRotY = normX * 4.5f
+                        touchPos = down.position
+                    }
+                    do {
+                        val event = awaitPointerEvent()
+                        val pressed = event.changes.firstOrNull { it.pressed }
+                        if (pressed != null && cardSize.width > 0 && cardSize.height > 0) {
+                            val normX = ((pressed.position.x / cardSize.width.toFloat()) - 0.5f).coerceIn(-0.5f, 0.5f) * 2f
+                            val normY = ((pressed.position.y / cardSize.height.toFloat()) - 0.5f).coerceIn(-0.5f, 0.5f) * 2f
+                            tiltRotX = -normY * 4.5f
+                            tiltRotY = normX * 4.5f
+                            touchPos = pressed.position
+                        }
+                    } while (event.changes.any { it.pressed })
+                    tiltRotX = 0f
+                    tiltRotY = 0f
+                    touchPos = null
+                }
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer { alpha = plateAlpha }
+                .graphicsLayer {
+                    alpha = plateAlpha
+                    rotationX = rotXAnim
+                    rotationY = rotYAnim
+                    cameraDistance = 16f * density
+                }
+                .then(tiltModifier)
                 .clip(RoundedCornerShape(18.dp))
+                .drawBehind {
+                    // Ambient under-glow behind creator card
+                    val glowBrush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF00897B).copy(alpha = if (isDark) 0.18f else 0.12f),
+                            Color(0xFF26C6DA).copy(alpha = if (isDark) 0.12f else 0.08f),
+                            Color(0xFF7C4DFF).copy(alpha = if (isDark) 0.08f else 0.04f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width / 2f, size.height / 2f),
+                        radius = size.width * 0.7f
+                    )
+                    drawRoundRect(
+                        brush = glowBrush,
+                        topLeft = Offset(-12.dp.toPx(), -12.dp.toPx()),
+                        size = Size(size.width + 24.dp.toPx(), size.height + 24.dp.toPx()),
+                        cornerRadius = CornerRadius(22.dp.toPx())
+                    )
+
+                    // Moving specular light highlight on touch
+                    touchPos?.let { pos ->
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.22f),
+                                    Color.White.copy(alpha = 0.05f),
+                                    Color.Transparent
+                                ),
+                                center = pos,
+                                radius = 120.dp.toPx()
+                            ),
+                            radius = 120.dp.toPx(),
+                            center = pos
+                        )
+                    }
+                }
                 .background(
                     if (isDark) {
                         MaterialTheme.colorScheme.surfaceContainer
@@ -175,7 +303,7 @@ fun VinojanSignaturePlate(
                 )
                 .border(
                     width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    brush = activeBorderBrush,
                     shape = RoundedCornerShape(18.dp),
                 )
                 .semantics(mergeDescendants = true) {
@@ -302,8 +430,31 @@ private fun TechnologyChip(
     isDark: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticFeedback.current
+    var isPressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.92f else 1.0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "chipScale"
+    )
+
     Box(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    isPressed = true
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    do {
+                        val event = awaitPointerEvent()
+                    } while (event.changes.any { it.pressed })
+                    isPressed = false
+                }
+            }
             .clip(RoundedCornerShape(8.dp))
             .background(
                 if (isDark) {

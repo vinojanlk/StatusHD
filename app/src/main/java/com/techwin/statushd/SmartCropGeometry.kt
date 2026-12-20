@@ -35,6 +35,12 @@ object SmartCropGeometry {
         ratio: CropAspectRatio
     ): CropRect {
         requireValidDimensions(sourceWidth, sourceHeight)
+        if (ratio == CropAspectRatio.ORIGINAL) {
+            return CropRect(0.0, 0.0, 1.0, 1.0)
+        }
+        if (ratio == CropAspectRatio.CUSTOM) {
+            return CropRect(0.05, 0.05, 0.95, 0.95)
+        }
         val targetAspect = ratio.ratioValue ?: return CropRect(0.0, 0.0, 1.0, 1.0)
 
         val w = sourceWidth.toDouble()
@@ -71,6 +77,17 @@ object SmartCropGeometry {
         ratio: CropAspectRatio
     ): SmartCropState {
         requireValidDimensions(current.sourceWidth, current.sourceHeight)
+        if (ratio == CropAspectRatio.CUSTOM) {
+            val newCrop = if (current.selectedRatio == CropAspectRatio.ORIGINAL) {
+                calculateCenteredCrop(current.sourceWidth, current.sourceHeight, ratio)
+            } else {
+                current.normalizedCrop
+            }
+            return current.copy(
+                selectedRatio = ratio,
+                normalizedCrop = newCrop
+            )
+        }
         return current.copy(
             selectedRatio = ratio,
             normalizedCrop = calculateCenteredCrop(current.sourceWidth, current.sourceHeight, ratio)
@@ -92,62 +109,50 @@ object SmartCropGeometry {
             return CropRect(0.0, 0.0, 1.0, 1.0)
         }
 
+        val minNormW = (20.0 / sourceWidth.toDouble()).coerceIn(0.01, 0.5)
+        val minNormH = (20.0 / sourceHeight.toDouble()).coerceIn(0.01, 0.5)
+
         val centered = calculateCenteredCrop(sourceWidth, sourceHeight, ratio)
-        val expectedWidth = centered.width
-        val expectedHeight = centered.height
 
         val rawLeft = if (candidate.left.isFinite()) candidate.left else centered.left
         val rawTop = if (candidate.top.isFinite()) candidate.top else centered.top
+        val rawRight = if (candidate.right.isFinite()) candidate.right else (rawLeft + centered.width)
+        val rawBottom = if (candidate.bottom.isFinite()) candidate.bottom else (rawTop + centered.height)
 
-        val maxLeft = (1.0 - expectedWidth).coerceAtLeast(0.0)
-        val maxTop = (1.0 - expectedHeight).coerceAtLeast(0.0)
-
-        val finalLeft: Double
-        val clampedRight: Double
-        if (maxLeft <= EPSILON) {
-            finalLeft = maxLeft / 2.0
-            clampedRight = (finalLeft + expectedWidth).coerceIn(finalLeft, 1.0)
-        } else {
-            val clampedLeft = rawLeft.coerceIn(0.0, maxLeft)
-            if (clampedLeft >= maxLeft - 1e-12) {
-                clampedRight = 1.0
-                finalLeft = (1.0 - expectedWidth).coerceAtLeast(0.0)
-            } else {
-                clampedRight = (clampedLeft + expectedWidth).coerceIn(clampedLeft, 1.0)
-                finalLeft = if (clampedRight == 1.0 && expectedWidth < 1.0) {
-                    (1.0 - expectedWidth).coerceAtLeast(0.0)
-                } else {
-                    clampedLeft
-                }
-            }
+        if (ratio == CropAspectRatio.CUSTOM) {
+            val clampLeft = rawLeft.coerceIn(0.0, 1.0 - minNormW)
+            val clampTop = rawTop.coerceIn(0.0, 1.0 - minNormH)
+            val clampRight = rawRight.coerceIn(clampLeft + minNormW, 1.0)
+            val clampBottom = rawBottom.coerceIn(clampTop + minNormH, 1.0)
+            return CropRect(clampLeft, clampTop, clampRight, clampBottom)
         }
 
-        val finalTop: Double
-        val clampedBottom: Double
-        if (maxTop <= EPSILON) {
-            finalTop = maxTop / 2.0
-            clampedBottom = (finalTop + expectedHeight).coerceIn(finalTop, 1.0)
+        val targetAspect = ratio.ratioValue ?: (sourceWidth.toDouble() / sourceHeight.toDouble())
+        val sourceAspect = sourceWidth.toDouble() / sourceHeight.toDouble()
+        val normAspect = targetAspect / sourceAspect
+
+        val candW = rawRight - rawLeft
+        val candH = rawBottom - rawTop
+
+        val expectedW: Double
+        val expectedH: Double
+        if (candW <= EPSILON || candH <= EPSILON || abs(candW - centered.width) < 1e-3) {
+            expectedW = centered.width
+            expectedH = centered.height
         } else {
-            val clampedTop = rawTop.coerceIn(0.0, maxTop)
-            if (clampedTop >= maxTop - 1e-12) {
-                clampedBottom = 1.0
-                finalTop = (1.0 - expectedHeight).coerceAtLeast(0.0)
-            } else {
-                clampedBottom = (clampedTop + expectedHeight).coerceIn(clampedTop, 1.0)
-                finalTop = if (clampedBottom == 1.0 && expectedHeight < 1.0) {
-                    (1.0 - expectedHeight).coerceAtLeast(0.0)
-                } else {
-                    clampedTop
-                }
-            }
+            expectedW = candW.coerceIn(minNormW, 1.0)
+            expectedH = (expectedW / normAspect).coerceIn(minNormH, 1.0)
         }
 
-        return CropRect(
-            left = finalLeft,
-            top = finalTop,
-            right = clampedRight,
-            bottom = clampedBottom
-        )
+        val maxLeft = (1.0 - expectedW).coerceAtLeast(0.0)
+        val maxTop = (1.0 - expectedH).coerceAtLeast(0.0)
+
+        val finalLeft = rawLeft.coerceIn(0.0, maxLeft)
+        val finalTop = rawTop.coerceIn(0.0, maxTop)
+        val finalRight = (finalLeft + expectedW).coerceIn(finalLeft, 1.0)
+        val finalBottom = (finalTop + expectedH).coerceIn(finalTop, 1.0)
+
+        return CropRect(finalLeft, finalTop, finalRight, finalBottom)
     }
 
     fun moveByNormalizedDelta(
@@ -163,12 +168,7 @@ object SmartCropGeometry {
         val safeDx = if (deltaNormalizedX.isFinite()) deltaNormalizedX else 0.0
         val safeDy = if (deltaNormalizedY.isFinite()) deltaNormalizedY else 0.0
 
-        val base = clampCrop(
-            sourceWidth = current.sourceWidth,
-            sourceHeight = current.sourceHeight,
-            ratio = current.selectedRatio,
-            candidate = current.normalizedCrop
-        )
+        val base = current.normalizedCrop
 
         val moved = CropRect(
             left = base.left + safeDx,
@@ -213,6 +213,119 @@ object SmartCropGeometry {
             current = current,
             deltaNormalizedX = safeDx / fittedViewportWidthPx.toDouble(),
             deltaNormalizedY = safeDy / fittedViewportHeightPx.toDouble()
+        )
+    }
+
+    fun resizeCropFrame(
+        current: SmartCropState,
+        handle: CropDragHandle,
+        deltaNormalizedX: Double,
+        deltaNormalizedY: Double
+    ): SmartCropState {
+        requireValidDimensions(current.sourceWidth, current.sourceHeight)
+        if (handle == CropDragHandle.NONE || handle == CropDragHandle.BODY) {
+            return current
+        }
+
+        val norm = current.normalizedCrop
+        val minNormW = (20.0 / current.sourceWidth.toDouble()).coerceIn(0.01, 0.5)
+        val minNormH = (20.0 / current.sourceHeight.toDouble()).coerceIn(0.01, 0.5)
+
+        var newLeft = norm.left
+        var newTop = norm.top
+        var newRight = norm.right
+        var newBottom = norm.bottom
+
+        when (handle) {
+            CropDragHandle.TOP_LEFT -> {
+                newLeft = (norm.left + deltaNormalizedX).coerceIn(0.0, norm.right - minNormW)
+                newTop = (norm.top + deltaNormalizedY).coerceIn(0.0, norm.bottom - minNormH)
+            }
+            CropDragHandle.TOP_RIGHT -> {
+                newRight = (norm.right + deltaNormalizedX).coerceIn(norm.left + minNormW, 1.0)
+                newTop = (norm.top + deltaNormalizedY).coerceIn(0.0, norm.bottom - minNormH)
+            }
+            CropDragHandle.BOTTOM_LEFT -> {
+                newLeft = (norm.left + deltaNormalizedX).coerceIn(0.0, norm.right - minNormW)
+                newBottom = (norm.bottom + deltaNormalizedY).coerceIn(norm.top + minNormH, 1.0)
+            }
+            CropDragHandle.BOTTOM_RIGHT -> {
+                newRight = (norm.right + deltaNormalizedX).coerceIn(norm.left + minNormW, 1.0)
+                newBottom = (norm.bottom + deltaNormalizedY).coerceIn(norm.top + minNormH, 1.0)
+            }
+            CropDragHandle.LEFT_EDGE -> {
+                newLeft = (norm.left + deltaNormalizedX).coerceIn(0.0, norm.right - minNormW)
+            }
+            CropDragHandle.TOP_EDGE -> {
+                newTop = (norm.top + deltaNormalizedY).coerceIn(0.0, norm.bottom - minNormH)
+            }
+            CropDragHandle.RIGHT_EDGE -> {
+                newRight = (norm.right + deltaNormalizedX).coerceIn(norm.left + minNormW, 1.0)
+            }
+            CropDragHandle.BOTTOM_EDGE -> {
+                newBottom = (norm.bottom + deltaNormalizedY).coerceIn(norm.top + minNormH, 1.0)
+            }
+            else -> {}
+        }
+
+        val candidate = CropRect(newLeft, newTop, newRight, newBottom)
+        val clamped = clampCrop(
+            sourceWidth = current.sourceWidth,
+            sourceHeight = current.sourceHeight,
+            ratio = CropAspectRatio.CUSTOM,
+            candidate = candidate
+        )
+        return current.copy(
+            selectedRatio = CropAspectRatio.CUSTOM,
+            normalizedCrop = clamped
+        )
+    }
+
+    fun zoomCropFrame(
+        current: SmartCropState,
+        zoomFactor: Double
+    ): SmartCropState {
+        requireValidDimensions(current.sourceWidth, current.sourceHeight)
+        if (!zoomFactor.isFinite() || zoomFactor <= 0.0) return current
+
+        val norm = current.normalizedCrop
+        val centerX = (norm.left + norm.right) / 2.0
+        val centerY = (norm.top + norm.bottom) / 2.0
+
+        val newW = norm.width * zoomFactor
+        val newH = norm.height * zoomFactor
+
+        val candidate = CropRect(
+            left = centerX - newW / 2.0,
+            top = centerY - newH / 2.0,
+            right = centerX + newW / 2.0,
+            bottom = centerY + newH / 2.0
+        )
+
+        val clamped = clampCrop(
+            sourceWidth = current.sourceWidth,
+            sourceHeight = current.sourceHeight,
+            ratio = CropAspectRatio.CUSTOM,
+            candidate = candidate
+        )
+        return current.copy(
+            selectedRatio = CropAspectRatio.CUSTOM,
+            normalizedCrop = clamped
+        )
+    }
+
+    fun updateCropRect(
+        current: SmartCropState,
+        newRect: CropRect
+    ): SmartCropState {
+        requireValidDimensions(current.sourceWidth, current.sourceHeight)
+        return current.copy(
+            normalizedCrop = clampCrop(
+                sourceWidth = current.sourceWidth,
+                sourceHeight = current.sourceHeight,
+                ratio = current.selectedRatio,
+                candidate = newRect
+            )
         )
     }
 
@@ -299,31 +412,28 @@ object SmartCropGeometry {
             )
         }
 
-        val centered = calculateCenteredCrop(
-            sourceWidth = current.sourceWidth,
-            sourceHeight = current.sourceHeight,
-            ratio = current.selectedRatio
-        )
-        val clamped = clampCrop(
-            sourceWidth = current.sourceWidth,
-            sourceHeight = current.sourceHeight,
-            ratio = current.selectedRatio,
-            candidate = current.normalizedCrop
-        )
+        val crop = current.normalizedCrop
+        val cropWidthPx: Int
+        val cropHeightPx: Int
 
-        val cropWidthPx = (centered.width * current.sourceWidth.toDouble())
-            .roundToInt()
-            .coerceIn(1, current.sourceWidth)
-        val cropHeightPx = (centered.height * current.sourceHeight.toDouble())
-            .roundToInt()
-            .coerceIn(1, current.sourceHeight)
+        if (current.selectedRatio != CropAspectRatio.CUSTOM) {
+            val centered = calculateCenteredCrop(current.sourceWidth, current.sourceHeight, current.selectedRatio)
+            val centeredW = (centered.width * current.sourceWidth.toDouble()).roundToInt().coerceIn(1, current.sourceWidth)
+            val centeredH = (centered.height * current.sourceHeight.toDouble()).roundToInt().coerceIn(1, current.sourceHeight)
+            if (abs(crop.width - centered.width) < 1e-3) {
+                cropWidthPx = centeredW
+                cropHeightPx = centeredH
+            } else {
+                cropWidthPx = (crop.width * current.sourceWidth.toDouble()).roundToInt().coerceIn(1, current.sourceWidth)
+                cropHeightPx = (crop.height * current.sourceHeight.toDouble()).roundToInt().coerceIn(1, current.sourceHeight)
+            }
+        } else {
+            cropWidthPx = (crop.width * current.sourceWidth.toDouble()).roundToInt().coerceIn(1, current.sourceWidth)
+            cropHeightPx = (crop.height * current.sourceHeight.toDouble()).roundToInt().coerceIn(1, current.sourceHeight)
+        }
 
-        val leftPx = (clamped.left * current.sourceWidth.toDouble())
-            .roundToInt()
-            .coerceIn(0, current.sourceWidth - cropWidthPx)
-        val topPx = (clamped.top * current.sourceHeight.toDouble())
-            .roundToInt()
-            .coerceIn(0, current.sourceHeight - cropHeightPx)
+        val leftPx = (crop.left * current.sourceWidth.toDouble()).roundToInt().coerceIn(0, (current.sourceWidth - cropWidthPx).coerceAtLeast(0))
+        val topPx = (crop.top * current.sourceHeight.toDouble()).roundToInt().coerceIn(0, (current.sourceHeight - cropHeightPx).coerceAtLeast(0))
 
         return CropPixelDimensions(
             left = leftPx,

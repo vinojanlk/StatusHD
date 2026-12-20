@@ -201,4 +201,12 @@ class StatusFolderRepositoryTest {
     fun initialStatusFolderUriHintHandlesLowApiLevelsSafely() {
         assertNull(SavedStatusViewModel.buildInitialStatusFolderUri(sdkInt = 25))
     }
+
+    @Test
+    fun queryDirectStatusFoldersDistinguishesBlockedFromUnavailable() = kotlinx.coroutines.runBlocking {
+        val repo = StatusFolderRepository(context = dummyContext, treeSource = noOpTreeSource)
+        val nonExistentDir = java.io.File("/non_existent_folder_xyz_123")
+        val result = repo.queryDirectStatusFolders(listOf(nonExistentDir))
+        assertEquals(DirectStatusAccessResult.Unavailable, result)
+    }
 }

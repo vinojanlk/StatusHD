@@ -17,7 +17,21 @@ enum class CropAspectRatio(val ratioValue: Double?) {
     ORIGINAL(null),
     PORTRAIT_9_16(9.0 / 16.0),
     PORTRAIT_4_5(4.0 / 5.0),
-    SQUARE_1_1(1.0)
+    SQUARE_1_1(1.0),
+    CUSTOM(null)
+}
+
+enum class CropDragHandle {
+    NONE,
+    BODY,
+    TOP_LEFT,
+    TOP_RIGHT,
+    BOTTOM_LEFT,
+    BOTTOM_RIGHT,
+    LEFT_EDGE,
+    TOP_EDGE,
+    RIGHT_EDGE,
+    BOTTOM_EDGE
 }
 
 data class SmartCropState(

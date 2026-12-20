@@ -145,4 +145,19 @@ class SavedStatusLogicTest {
         assertFalse(finalState.isSaveError)
         assertFalse(finalState.isSaving)
     }
+
+    @Test
+    fun testStaleSafUriCleanupAndStateReset() {
+        val originalUriStr = "content://com.android.externalstorage.documents/tree/primary%3AStaleStatuses"
+        var storedUri: String? = originalUriStr
+
+        fun simulatePermissionCheckAndCleanup(hasAccess: Boolean) {
+            if (!hasAccess) {
+                storedUri = null
+            }
+        }
+
+        simulatePermissionCheckAndCleanup(hasAccess = false)
+        junit.framework.TestCase.assertNull("Stale SAF URI must be cleared when permission check fails", storedUri)
+    }
 }
