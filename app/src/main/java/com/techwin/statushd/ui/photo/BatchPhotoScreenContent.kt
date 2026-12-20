@@ -6,6 +6,9 @@ import android.content.res.Configuration
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -46,14 +49,15 @@ import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -83,7 +87,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
+import com.techwin.statushd.BatchMediaType
 import com.techwin.statushd.BatchPhotoItem
+import com.techwin.statushd.BatchPhotoSelectionPolicy
 import com.techwin.statushd.BatchPhotoSummary
 import com.techwin.statushd.BatchPhotoViewModel
 import com.techwin.statushd.BatchShareIntents
@@ -91,7 +97,10 @@ import com.techwin.statushd.BatchSharePolicy
 import com.techwin.statushd.BatchState
 import com.techwin.statushd.ItemState
 import com.techwin.statushd.PhotoQualityMode
+import com.techwin.statushd.QualityMode
 import com.techwin.statushd.R
+import com.techwin.statushd.VideoTrimPolicy
+import com.techwin.statushd.ui.components.EmptyState
 import com.techwin.statushd.ui.components.FlowDeckMotion
 import com.techwin.statushd.ui.components.FlowDeckPolicy
 import com.techwin.statushd.ui.components.ModeSelectionRail
@@ -109,6 +118,7 @@ fun BatchPhotoScreenContent(
 ) {
     val snapshot by viewModel.snapshot.collectAsState()
     val draftMode by viewModel.draftMode.collectAsState()
+    val draftVideoMode by viewModel.draftVideoMode.collectAsState()
     val preflightPrompt by viewModel.preflightPrompt.collectAsState()
     val isCheckingStorage by viewModel.isCheckingStorage.collectAsState()
     val lowStorageWarning by viewModel.lowStorageWarning.collectAsState()
@@ -116,8 +126,8 @@ fun BatchPhotoScreenContent(
     val reducedMotion = rememberFlowDeckReducedMotion()
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    val batchPickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        contract = androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)
+    val batchPhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)
     ) { uris ->
         when {
             uris.isEmpty() -> {}
@@ -126,11 +136,44 @@ fun BatchPhotoScreenContent(
             }
             else -> {
                 val identifiers = uris.map { it.toString() }
-                val policyResult = com.techwin.statushd.BatchPhotoSelectionPolicy.validateAndDeduplicate(identifiers)
+                val policyResult = BatchPhotoSelectionPolicy.validateAndDeduplicate(identifiers)
                 if (policyResult.isValidForStart) {
-                    viewModel.initializeQueue(identifiers)
+                    viewModel.initializeQueue(identifiers, BatchMediaType.PHOTO)
                 } else {
                     Toast.makeText(context, "Select 2 to 10 photos for a batch.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    val batchVideoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)
+    ) { uris ->
+        when {
+            uris.isEmpty() -> {}
+            uris.size == 1 || uris.size > 10 -> {
+                Toast.makeText(context, "Select 2 to 10 videos for a batch.", Toast.LENGTH_LONG).show()
+            }
+            else -> {
+                val identifiers = uris.map { it.toString() }
+                val policyResult = BatchPhotoSelectionPolicy.validateAndDeduplicate(identifiers)
+                if (policyResult.isValidForStart) {
+                    val durationMap = mutableMapOf<String, Long>()
+                    val retriever = android.media.MediaMetadataRetriever()
+                    try {
+                        identifiers.forEach { id ->
+                            try {
+                                retriever.setDataSource(context, id.toUri())
+                                val dur = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                                durationMap[id] = dur
+                            } catch (_: Exception) {}
+                        }
+                    } finally {
+                        try { retriever.release() } catch (_: Exception) {}
+                    }
+                    viewModel.initializeQueue(identifiers, BatchMediaType.VIDEO, durationMap)
+                } else {
+                    Toast.makeText(context, "Select 2 to 10 videos for a batch.", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -146,28 +189,61 @@ fun BatchPhotoScreenContent(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            com.techwin.statushd.ui.components.EmptyState(
+            EmptyState(
                 icon = Icons.Default.Collections,
                 title = "Batch preparation",
-                description = "Select up to 10 photos to prepare them all at once."
+                description = "Select up to 10 photos or videos to prepare them all at once."
             )
             Spacer(modifier = Modifier.height(24.dp))
-            androidx.compose.material3.Button(
-                onClick = {
-                    batchPickerLauncher.launch(
-                        androidx.activity.result.PickVisualMediaRequest(
-                            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
-                        )
-                    )
-                },
-                modifier = Modifier.height(48.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Choose multiple photos")
+                Button(
+                    onClick = {
+                        batchPhotoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PhotoLibrary,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Batch photos")
+                }
+
+                Button(
+                    onClick = {
+                        batchVideoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                        )
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VideoLibrary,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Batch videos")
+                }
             }
         }
         return
     }
 
+    val isVideo = currentSnapshot.mediaType == BatchMediaType.VIDEO
     val isRunningOrStopping = currentSnapshot.state == BatchState.Running || currentSnapshot.state == BatchState.Stopping
 
     var pendingNavigationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -185,8 +261,14 @@ fun BatchPhotoScreenContent(
     if (showStopConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showStopConfirmDialog = false },
-            title = { Text("Batch processing is active", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground) },
-            text = { Text("Stop batch processing after current photo and leave?") },
+            title = {
+                Text(
+                    text = if (isVideo) "Batch video processing is active" else "Batch photo processing is active",
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            },
+            text = { Text(if (isVideo) "Stop batch video processing after current video and leave?" else "Stop batch photo processing after current photo and leave?") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -236,25 +318,33 @@ fun BatchPhotoScreenContent(
     ) { state ->
         when (state) {
             BatchState.Draft -> {
-                val modeBadge = if (draftMode == PhotoQualityMode.STATUS_HD) "Quality 90" else "Quality 80"
-                val modeSubtitle = if (draftMode == PhotoQualityMode.STATUS_HD) {
-                    "Status HD • Quality 90"
+                val modeBadge = if (isVideo) {
+                    if (draftVideoMode == QualityMode.FULL_HD) "1080p" else "720p"
                 } else {
-                    "Smaller File • Quality 80"
+                    if (draftMode == PhotoQualityMode.STATUS_HD) "Quality 90" else "Quality 80"
                 }
+                val modeSubtitle = if (isVideo) {
+                    if (draftVideoMode == QualityMode.FULL_HD) "Full HD • 1080p" else "HD • 720p"
+                } else {
+                    if (draftMode == PhotoQualityMode.STATUS_HD) "Status HD • Quality 90" else "Smaller File • Quality 80"
+                }
+                val typeName = if (isVideo) "videos" else "photos"
 
                 Scaffold(
                     bottomBar = {
                         ReadyMediaDock(
                             visible = true,
                             previewModel = currentSnapshot.items.firstOrNull()?.sourceIdentifier?.toUri(),
-                            fallbackIcon = Icons.Default.Collections,
-                            title = "${currentSnapshot.items.size} photos selected",
+                            fallbackIcon = if (isVideo) Icons.Default.Videocam else Icons.Default.Collections,
+                            title = "${currentSnapshot.items.size} $typeName selected",
                             subtitle = modeSubtitle,
                             modeBadge = modeBadge,
-                            actionLabel = "Prepare ${currentSnapshot.items.size} photos",
+                            actionLabel = "Prepare ${currentSnapshot.items.size} $typeName",
                             actionEnabled = !isCheckingStorage,
-                            onActionClick = { viewModel.startBatch(draftMode) },
+                            onActionClick = {
+                                if (isVideo) viewModel.startBatch(videoMode = draftVideoMode)
+                                else viewModel.startBatch(photoMode = draftMode)
+                            },
                             bottomPadding = paddingValues.calculateBottomPadding(),
                             reducedMotion = reducedMotion
                         )
@@ -274,12 +364,12 @@ fun BatchPhotoScreenContent(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "Batch Preparation",
+                                text = if (isVideo) "Batch Video Preparation" else "Batch Photo Preparation",
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = MaterialTheme.colorScheme.onBackground
                             )
                             Text(
-                                text = "${currentSnapshot.items.size} photos selected",
+                                text = "${currentSnapshot.items.size} $typeName selected",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -311,7 +401,7 @@ fun BatchPhotoScreenContent(
                                                     viewModel.reset()
                                                     onBack()
                                                 } else {
-                                                    viewModel.initializeQueue(newIdentifiers)
+                                                    viewModel.initializeQueue(newIdentifiers, currentSnapshot.mediaType)
                                                 }
                                             }
                                         )
@@ -323,15 +413,27 @@ fun BatchPhotoScreenContent(
                                         .weight(1f)
                                         .verticalScroll(rememberScrollState())
                                 ) {
-                                    ModeSelectionRail(
-                                        sectionTitle = "Choose your output",
-                                        options = FlowDeckPolicy.photoModeOptions(draftMode),
-                                        iconForOption = { mode ->
-                                            if (mode == PhotoQualityMode.STATUS_HD) Icons.Default.HighQuality else Icons.Default.Compress
-                                        },
-                                        onSelect = { mode -> viewModel.setDraftMode(mode) },
-                                        reducedMotion = reducedMotion
-                                    )
+                                    if (isVideo) {
+                                        ModeSelectionRail(
+                                            sectionTitle = "Choose your output",
+                                            options = FlowDeckPolicy.videoModeOptions(draftVideoMode, 15000L),
+                                            iconForOption = { mode ->
+                                                if (mode == QualityMode.FULL_HD) Icons.Default.HighQuality else Icons.Default.Speed
+                                            },
+                                            onSelect = { mode -> viewModel.setDraftVideoMode(mode) },
+                                            reducedMotion = reducedMotion
+                                        )
+                                    } else {
+                                        ModeSelectionRail(
+                                            sectionTitle = "Choose your output",
+                                            options = FlowDeckPolicy.photoModeOptions(draftMode),
+                                            iconForOption = { mode ->
+                                                if (mode == PhotoQualityMode.STATUS_HD) Icons.Default.HighQuality else Icons.Default.Compress
+                                            },
+                                            onSelect = { mode -> viewModel.setDraftMode(mode) },
+                                            reducedMotion = reducedMotion
+                                        )
+                                    }
                                 }
                             }
                         } else {
@@ -354,22 +456,34 @@ fun BatchPhotoScreenContent(
                                                 viewModel.reset()
                                                 onBack()
                                             } else {
-                                                viewModel.initializeQueue(newIdentifiers)
+                                                viewModel.initializeQueue(newIdentifiers, currentSnapshot.mediaType)
                                             }
                                         }
                                     )
                                 }
                             }
 
-                            ModeSelectionRail(
-                                sectionTitle = "Choose your output",
-                                options = FlowDeckPolicy.photoModeOptions(draftMode),
-                                iconForOption = { mode ->
-                                    if (mode == PhotoQualityMode.STATUS_HD) Icons.Default.HighQuality else Icons.Default.Compress
-                                },
-                                onSelect = { mode -> viewModel.setDraftMode(mode) },
-                                reducedMotion = reducedMotion
-                            )
+                            if (isVideo) {
+                                ModeSelectionRail(
+                                    sectionTitle = "Choose your output",
+                                    options = FlowDeckPolicy.videoModeOptions(draftVideoMode, 15000L),
+                                    iconForOption = { mode ->
+                                        if (mode == QualityMode.FULL_HD) Icons.Default.HighQuality else Icons.Default.Speed
+                                    },
+                                    onSelect = { mode -> viewModel.setDraftVideoMode(mode) },
+                                    reducedMotion = reducedMotion
+                                )
+                            } else {
+                                ModeSelectionRail(
+                                    sectionTitle = "Choose your output",
+                                    options = FlowDeckPolicy.photoModeOptions(draftMode),
+                                    iconForOption = { mode ->
+                                        if (mode == PhotoQualityMode.STATUS_HD) Icons.Default.HighQuality else Icons.Default.Compress
+                                    },
+                                    onSelect = { mode -> viewModel.setDraftMode(mode) },
+                                    reducedMotion = reducedMotion
+                                )
+                            }
                         }
                     }
                 }
@@ -383,6 +497,7 @@ fun BatchPhotoScreenContent(
                 val total = currentSnapshot.items.size
                 val summary = BatchPhotoSummary.fromItems(currentSnapshot.items)
                 val progressPercent = summary.done.toFloat() / total
+                val typeName = if (isVideo) "videos" else "photos"
 
                 Column(
                     modifier = Modifier
@@ -397,7 +512,7 @@ fun BatchPhotoScreenContent(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = if (state == BatchState.Stopping) "Stopping batch..." else "Preparing photos",
+                        text = if (state == BatchState.Stopping) "Stopping batch..." else "Preparing $typeName",
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onBackground
                     )
@@ -499,117 +614,16 @@ fun BatchPhotoScreenContent(
                             bottom = paddingValues.calculateBottomPadding() + 24.dp
                         )
                 ) {
-                    val useLandscapeSplit = isLandscape || (maxWidth > maxHeight && maxWidth >= 520.dp)
-                    val compactPortrait = !useLandscapeSplit && maxHeight < 560.dp
-
-                    if (useLandscapeSplit) {
-                        Row(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                LazyColumn(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                                    contentPadding = PaddingValues(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    items(currentSnapshot.items, key = { it.id }) { item ->
-                                        BatchStatusItemRow(item = item, reducedMotion = reducedMotion)
-                                    }
-                                }
-                            }
-
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                BatchResultSummaryCard(
-                                    summary = summary,
-                                    onShareAll = onShareClick,
-                                    onRetryFailed = { viewModel.retryFailed() },
-                                    onViewCreations = onViewCreations,
-                                    onPrepareAnother = {
-                                        viewModel.reset()
-                                        onBack()
-                                    }
-                                )
-                            }
+                    BatchResultSummaryCard(
+                        summary = summary,
+                        onShareAll = onShareClick,
+                        onRetryFailed = { viewModel.retryFailed() },
+                        onViewCreations = onViewCreations,
+                        onPrepareAnother = {
+                            viewModel.reset()
+                            onBack()
                         }
-                    } else if (compactPortrait) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            BatchResultSummaryCard(
-                                summary = summary,
-                                onShareAll = onShareClick,
-                                onRetryFailed = { viewModel.retryFailed() },
-                                onViewCreations = onViewCreations,
-                                onPrepareAnother = {
-                                    viewModel.reset()
-                                    onBack()
-                                }
-                            )
-
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(180.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                                contentPadding = PaddingValues(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                items(currentSnapshot.items, key = { it.id }) { item ->
-                                    BatchStatusItemRow(item = item, reducedMotion = reducedMotion)
-                                }
-                            }
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            BatchResultSummaryCard(
-                                summary = summary,
-                                onShareAll = onShareClick,
-                                onRetryFailed = { viewModel.retryFailed() },
-                                onViewCreations = onViewCreations,
-                                onPrepareAnother = {
-                                    viewModel.reset()
-                                    onBack()
-                                }
-                            )
-
-                            LazyColumn(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                                contentPadding = PaddingValues(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                items(currentSnapshot.items, key = { it.id }) { item ->
-                                    BatchStatusItemRow(item = item, reducedMotion = reducedMotion)
-                                }
-                            }
-                        }
-                    }
+                    )
                 }
             }
         }
@@ -621,6 +635,7 @@ fun BatchDraftItemRow(
     item: BatchPhotoItem,
     onRemove: () -> Unit
 ) {
+    val isVideo = item.mediaType == BatchMediaType.VIDEO
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -638,13 +653,16 @@ fun BatchDraftItemRow(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(
+                        if (isVideo) MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.primaryContainer
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.Photo,
+                    imageVector = if (isVideo) Icons.Default.Videocam else Icons.Default.Photo,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = if (isVideo) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp)
                 )
                 AsyncImage(
@@ -656,14 +674,22 @@ fun BatchDraftItemRow(
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
+                val label = if (isVideo) "Video" else "Photo"
                 Text(
-                    text = "Photo ${item.originalOrderIndex + 1}",
+                    text = "$label ${item.originalOrderIndex + 1}",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (isVideo && item.durationMs != null && item.durationMs > 0) {
+                    Text(
+                        text = VideoTrimPolicy.formatTimestamp(item.durationMs),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             IconButton(
                 onClick = onRemove,
@@ -680,6 +706,7 @@ fun BatchStatusItemRow(
     item: BatchPhotoItem,
     reducedMotion: Boolean = rememberFlowDeckReducedMotion()
 ) {
+    val isVideo = item.mediaType == BatchMediaType.VIDEO
     val animMs = FlowDeckMotion.resolveDuration(FlowDeckMotion.QUICK_MS, reducedMotion)
     val borderColor by animateColorAsState(
         targetValue = when (item.state) {
@@ -708,13 +735,16 @@ fun BatchStatusItemRow(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(
+                        if (isVideo) MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.primaryContainer
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.Photo,
+                    imageVector = if (isVideo) Icons.Default.Videocam else Icons.Default.Photo,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = if (isVideo) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp)
                 )
                 AsyncImage(
@@ -726,8 +756,9 @@ fun BatchStatusItemRow(
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
+                val label = if (isVideo) "Video" else "Photo"
                 Text(
-                    text = "Photo ${item.originalOrderIndex + 1}",
+                    text = "$label ${item.originalOrderIndex + 1}",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -736,7 +767,7 @@ fun BatchStatusItemRow(
                 )
                 val statusText = when (item.state) {
                     ItemState.Waiting -> "Waiting"
-                    ItemState.Processing -> "Processing..."
+                    ItemState.Processing -> "Preparing..."
                     ItemState.Done -> "Done"
                     ItemState.Failed -> "Failed"
                     ItemState.Skipped -> "Skipped"
@@ -751,165 +782,6 @@ fun BatchStatusItemRow(
                     }
                 )
             }
-
-            AnimatedContent(
-                targetState = item.state,
-                transitionSpec = { fadeIn(tween(animMs)) togetherWith fadeOut(tween(animMs)) },
-                label = "BatchStatusIcon"
-            ) { rowState ->
-                when (rowState) {
-                    ItemState.Done -> Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
-                    ItemState.Failed -> Icon(Icons.Default.Error, null, tint = MaterialTheme.colorScheme.error)
-                    ItemState.Processing -> CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
-                    ItemState.Skipped -> Icon(Icons.Default.SkipNext, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    ItemState.Waiting -> Icon(Icons.Default.Schedule, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BatchFinishedHeader(doneCount: Int) {
-    if (doneCount > 0) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Default.CheckCircle,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = "Batch ready",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-        }
-    } else {
-        Text(
-            text = "Batch finished",
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-    }
-}
-
-@Composable
-private fun BatchSummaryCard(
-    summary: BatchPhotoSummary,
-    formattedSize: String
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shape = RoundedCornerShape(18.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Prepared: ${summary.done}", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.SemiBold)
-            if (summary.failed > 0) {
-                Text("Failed: ${summary.failed}", color = MaterialTheme.colorScheme.error)
-            }
-            if (summary.skipped > 0) {
-                Text("Skipped: ${summary.skipped}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (summary.done > 0) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text("Total output size: $formattedSize", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Saved to Pictures/StatusHD/Batch", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-@Composable
-private fun BatchFinishedActions(
-    canShare: Boolean,
-    shareLabel: String,
-    shareContentDescription: String,
-    onShareClick: () -> Unit,
-    hasDone: Boolean,
-    onOpenGalleryClick: () -> Unit,
-    hasFailed: Boolean,
-    onRetryFailed: () -> Unit,
-    onStartAnother: () -> Unit
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        if (canShare) {
-            Button(
-                onClick = onShareClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                    .semantics { contentDescription = shareContentDescription },
-                shape = RoundedCornerShape(18.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Share,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = shareLabel,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2
-                )
-            }
-        }
-
-        if (hasDone) {
-            FilledTonalButton(
-                onClick = onOpenGalleryClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 50.dp),
-                shape = RoundedCornerShape(18.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.PhotoLibrary,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Open Gallery",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2
-                )
-            }
-        }
-
-        if (hasFailed) {
-            Button(
-                onClick = onRetryFailed,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp),
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError
-                )
-            ) {
-                Text("Retry failed", maxLines = 2)
-            }
-        }
-
-        OutlinedButton(
-            onClick = onStartAnother,
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minWidth = 48.dp, minHeight = 50.dp),
-            shape = RoundedCornerShape(18.dp)
-        ) {
-            Text("Start another batch", maxLines = 2)
         }
     }
 }

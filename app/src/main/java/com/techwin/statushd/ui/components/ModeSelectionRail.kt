@@ -259,11 +259,13 @@ private fun <T> ModeRailOptionCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = contentColor
                 )
-                Text(
-                    text = option.detailText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = secondaryContentColor
-                )
+                if (option.detailText.isNotEmpty()) {
+                    Text(
+                        text = option.detailText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = secondaryContentColor
+                    )
+                }
                 if (option.estimateText.isNotEmpty()) {
                     Text(
                         text = option.estimateText,

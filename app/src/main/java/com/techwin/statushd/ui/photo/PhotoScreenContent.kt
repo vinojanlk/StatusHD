@@ -335,18 +335,15 @@ fun PhotoScreenContent(
                                             label = "ImpactSummaryTransition"
                                         ) { option ->
                                             Column(modifier = Modifier.fillMaxWidth()) {
-                                                val summaryText = if (option.noUpscaleApplied) {
-                                                    "Original dimensions preserved"
-                                                } else {
-                                                    "Original ${impactPreview!!.sourceWidth} × ${impactPreview!!.sourceHeight} → Prepared ${option.outputWidth} × ${option.outputHeight}"
+                                                if (!option.noUpscaleApplied) {
+                                                    Text(
+                                                        text = "Original ${impactPreview!!.sourceWidth} × ${impactPreview!!.sourceHeight} → Prepared ${option.outputWidth} × ${option.outputHeight}",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                                        textAlign = TextAlign.Center
+                                                    )
                                                 }
-                                                Text(
-                                                    text = summaryText,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                                                    textAlign = TextAlign.Center
-                                                )
 
                                                 if (smartCropState.cropState != null && com.techwin.statushd.SmartCropGeometry.isEffectiveCrop(smartCropState.cropState!!.normalizedCrop)) {
                                                     Spacer(Modifier.height(4.dp))
@@ -601,7 +598,8 @@ fun PhotoScreenContent(
                     outputHeight = savedState.outputHeight,
                     outputSize = savedState.outputSize,
                     loadPreviews = { maxLongEdgePx -> viewModel.loadProofPreviews(maxLongEdgePx) },
-                    onClose = { viewModel.closeProof() },
+                    onBack = { viewModel.closeProof() },
+                    onClose = { viewModel.reset() },
                     onSelectViewMode = { mode -> viewModel.setProofViewMode(mode) },
                     onOpenOutput = {
                         try {
@@ -632,6 +630,14 @@ fun PhotoScreenContent(
         }
     }
 
+    BackHandler(enabled = proofState.isOpen && savedState != null) {
+        if (proofState.viewMode != com.techwin.statushd.ProofViewMode.PREPARED) {
+            viewModel.setProofViewMode(com.techwin.statushd.ProofViewMode.PREPARED)
+        } else {
+            viewModel.closeProof()
+        }
+    }
+
     BackHandler(enabled = smartCropState.isOpen && savedState != null) {
         viewModel.closeSmartCrop()
     }
@@ -653,6 +659,12 @@ fun PhotoScreenContent(
                 onSelectRatio = { ratio -> viewModel.selectSmartCropRatio(ratio) },
                 onDragDelta = { dx, dy, vw, vh ->
                     viewModel.moveSmartCropByViewportDelta(dx, dy, vw, vh)
+                },
+                onResizeHandle = { handle, dx, dy ->
+                    viewModel.resizeSmartCropFrame(handle, dx, dy)
+                },
+                onZoomFactor = { zoom ->
+                    viewModel.zoomSmartCropFrame(zoom)
                 },
                 onMoveStep = { direction -> viewModel.moveSmartCropByStep(direction) },
                 onReset = { viewModel.resetSmartCrop() },

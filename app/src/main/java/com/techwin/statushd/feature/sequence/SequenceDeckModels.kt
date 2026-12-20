@@ -57,6 +57,7 @@ data class SequenceTextCardItem(
 data class SequenceDeckState(
     val mode: SequenceDeckMode = SequenceDeckMode.BOARD,
     val items: List<SequenceDeckItem> = emptyList(),
+    val captions: Map<String, String> = emptyMap(),
     val photoDurationSeconds: Int = 3,
     val previewIndex: Int = -1,
 

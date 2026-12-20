@@ -44,14 +44,17 @@ class FrameForgeBrandingTest {
     }
 
     @Test
-    fun manifestPreservesFileProviderAndNoUnintendedPermissions() {
+    fun manifestPreservesFileProviderAndApiGatedMediaPermissions() {
         val manifest = File(findProjectRoot(), "app/src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains("android:label=\"@string/app_name\""))
         assertTrue(manifest.contains("android:authorities=\"\${applicationId}.fileprovider\""))
         assertFalse(manifest.contains("android.permission.INTERNET"))
         assertFalse(manifest.contains("MANAGE_EXTERNAL_STORAGE"))
-        assertFalse(manifest.contains("READ_MEDIA_IMAGES"))
-        assertFalse(manifest.contains("READ_MEDIA_VIDEO"))
+        assertTrue(manifest.contains("android.permission.READ_MEDIA_IMAGES"))
+        assertTrue(manifest.contains("android.permission.READ_MEDIA_VIDEO"))
+        assertTrue(manifest.contains("android.permission.READ_MEDIA_VISUAL_USER_SELECTED"))
+        assertTrue(manifest.contains("android.permission.READ_EXTERNAL_STORAGE"))
+        assertTrue(manifest.contains("android:maxSdkVersion=\"32\""))
     }
 
     @Test

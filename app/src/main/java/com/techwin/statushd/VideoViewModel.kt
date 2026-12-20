@@ -82,7 +82,7 @@ interface VideoWorkScheduler {
         mode: QualityMode,
         preserveOriginal: Boolean
     ) {
-        enqueueUniqueWork(inputUri, durationMs, isPortrait, mode, preserveOriginal, false, 0L, 0L)
+        enqueueUniqueWork(inputUri, durationMs, isPortrait, mode, preserveOriginal, false, 0L, 0L, null, false, 0.5f, 1.0f)
     }
     fun enqueueUniqueWork(
         inputUri: Uri,
@@ -92,7 +92,11 @@ interface VideoWorkScheduler {
         preserveOriginal: Boolean,
         trimEnabled: Boolean,
         trimStartMs: Long,
-        trimEndMs: Long
+        trimEndMs: Long,
+        selectedAudioUri: Uri? = null,
+        isOriginalMuted: Boolean = false,
+        volumeBalance: Float = 0.5f,
+        speed: Float = 1.0f
     ) {
         enqueueUniqueWork(inputUri, durationMs, isPortrait, mode, preserveOriginal)
     }
@@ -113,7 +117,11 @@ private class WorkManagerVideoWorkScheduler(
         preserveOriginal: Boolean,
         trimEnabled: Boolean,
         trimStartMs: Long,
-        trimEndMs: Long
+        trimEndMs: Long,
+        selectedAudioUri: Uri?,
+        isOriginalMuted: Boolean,
+        volumeBalance: Float,
+        speed: Float
     ) {
         val data = Data.Builder()
             .putString("inputUri", inputUri.toString())
@@ -126,6 +134,10 @@ private class WorkManagerVideoWorkScheduler(
             .putBoolean("trimEnabled", trimEnabled)
             .putLong("trimStartMs", trimStartMs)
             .putLong("trimEndMs", trimEndMs)
+            .putString("selectedAudioUri", selectedAudioUri?.toString())
+            .putBoolean("isOriginalMuted", isOriginalMuted)
+            .putFloat("volumeBalance", volumeBalance)
+            .putFloat("speed", speed)
             .build()
 
         val request = OneTimeWorkRequestBuilder<VideoWorker>()
@@ -429,7 +441,46 @@ class VideoViewModel @JvmOverloads constructor(
         val duration = _uiState.value.durationMs
         if (duration <= 0L) return
         val defaultRange = VideoTrimPolicy.reset(duration)
-        _trimStudioState.value = _trimStudioState.value.copy(trimRange = defaultRange)
+        _trimStudioState.update {
+            it.copy(
+                trimRange = defaultRange,
+                selectedAudioUri = null,
+                selectedAudioTrackName = null,
+                isOriginalMuted = false,
+                volumeBalance = 0.5f,
+                speed = 1.0f
+            )
+        }
+    }
+
+    fun selectAudioTrack(uri: android.net.Uri, trackName: String?) {
+        _trimStudioState.update {
+            it.copy(selectedAudioUri = uri, selectedAudioTrackName = trackName ?: "Audio Track")
+        }
+    }
+
+    fun removeAudioTrack() {
+        _trimStudioState.update {
+            it.copy(selectedAudioUri = null, selectedAudioTrackName = null)
+        }
+    }
+
+    fun toggleMuteOriginal(muted: Boolean) {
+        _trimStudioState.update {
+            it.copy(isOriginalMuted = muted)
+        }
+    }
+
+    fun setVolumeBalance(balance: Float) {
+        _trimStudioState.update {
+            it.copy(volumeBalance = balance.coerceIn(0f, 1f))
+        }
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        _trimStudioState.update {
+            it.copy(speed = speed)
+        }
     }
 
     fun setMode(mode: QualityMode) {
@@ -518,7 +569,11 @@ class VideoViewModel @JvmOverloads constructor(
             preserveOriginal = preserveOriginal,
             trimEnabled = trimEnabled,
             trimStartMs = trimStartMs,
-            trimEndMs = trimEndMs
+            trimEndMs = trimEndMs,
+            selectedAudioUri = _trimStudioState.value.selectedAudioUri,
+            isOriginalMuted = _trimStudioState.value.isOriginalMuted,
+            volumeBalance = _trimStudioState.value.volumeBalance,
+            speed = _trimStudioState.value.speed
         )
     }
 
@@ -654,6 +709,10 @@ class VideoViewModel @JvmOverloads constructor(
                 _isShareActionPending.value = false
             }
         }
+    }
+
+    fun returnToVideoEditor() {
+        _videoPartSetState.value = VideoPartSetUiState.Idle
     }
 
     fun prepareAnotherVideo() {

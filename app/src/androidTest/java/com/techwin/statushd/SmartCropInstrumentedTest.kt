@@ -165,9 +165,7 @@ class SmartCropInstrumentedTest {
                         viewport != null &&
                         stateDesc == "Full original image selected" &&
                         isOrigSelected &&
-                        "Full original image selected" in texts &&
-                        "Preview framing" in texts &&
-                        "Areas outside the frame would be excluded if this crop were exported. Your saved photo is unchanged." in texts
+                        "Full original image selected" in texts
                 }
                 ready
             }
@@ -178,8 +176,6 @@ class SmartCropInstrumentedTest {
                 val forbiddenWords = listOf("share", "export", "save", "publish", "whatsapp", "instagram")
                 for (text in smartCropTexts) {
                     val lower = text.lowercase()
-                    if (text.contains("Areas outside the frame would be excluded")) continue
-                    if (text.contains("Your saved photo is unchanged")) continue
                     forbiddenWords.forEach { forbidden ->
                         assertFalse("Unexpected action or platform text '$text' contains '$forbidden'", lower.contains(forbidden))
                     }
@@ -312,19 +308,14 @@ class SmartCropInstrumentedTest {
                 ok
             }
 
-            // 11. Original disables all movement actions
+            // 11. Original ratio has no movement actions
             scenario.onActivity { activity ->
-                listOf("Move left", "Move right", "Move up", "Move down", "Center crop").forEach { cd ->
-                    val node = findNodeByContentDescription(activity, cd)
-                    assertNotNull("Missing movement control: $cd", node)
-                    assertTrue(
-                        "$cd must be disabled on Original ratio",
-                        SemanticsProperties.Disabled in node!!.config
-                    )
-                }
+                val viewport = findNodeByContentDescription(activity, "Smart crop preview")!!
+                val actions = viewport.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+                assertTrue("Original ratio must have no movement actions", actions.isEmpty())
             }
 
-            // Switch to 1:1 on landscape (horizontal movement enabled, vertical unavailable/disabled)
+            // Switch to 1:1 on landscape
             scenario.onActivity { activity ->
                 assertTrue(clickComposeNodeWithText(activity, "1:1"))
             }
@@ -336,20 +327,23 @@ class SmartCropInstrumentedTest {
             waitUntil(10_000L) {
                 var ready11 = false
                 scenario.onActivity { activity ->
-                    val moveLeft = findNodeByContentDescription(activity, "Move left")
+                    val viewport = findNodeByContentDescription(activity, "Smart crop preview")
+                    val actions = viewport?.config?.getOrNull(SemanticsActions.CustomActions).orEmpty()
                     ready11 = viewModel.smartCropState.value.cropState?.selectedRatio == CropAspectRatio.SQUARE_1_1 &&
-                        moveLeft != null &&
-                        !(SemanticsProperties.Disabled in moveLeft.config)
+                        actions.any { it.label == "Move left" }
                 }
                 ready11
             }
 
-            // Vertical controls disabled for 1:1 on landscape; horizontal enabled
+            // Horizontal custom actions enabled on landscape 1:1
             scenario.onActivity { activity ->
-                assertFalse(SemanticsProperties.Disabled in findNodeByContentDescription(activity, "Move left")!!.config)
-                assertFalse(SemanticsProperties.Disabled in findNodeByContentDescription(activity, "Move right")!!.config)
-                assertTrue(SemanticsProperties.Disabled in findNodeByContentDescription(activity, "Move up")!!.config)
-                assertTrue(SemanticsProperties.Disabled in findNodeByContentDescription(activity, "Move down")!!.config)
+                val viewport = findNodeByContentDescription(activity, "Smart crop preview")!!
+                val actions = viewport.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+                val labels = actions.map { it.label }
+                assertTrue("Move left present", "Move left" in labels)
+                assertTrue("Move right present", "Move right" in labels)
+                assertFalse("Move up absent on landscape square", "Move up" in labels)
+                assertFalse("Move down absent on landscape square", "Move down" in labels)
             }
 
             // 8. Real horizontal drag moves crop
@@ -414,9 +408,13 @@ class SmartCropInstrumentedTest {
                 crop != null && kotlin.math.abs(crop.left - centered11.left) < 1e-6
             }
 
-            // 12 & 13. Move left / Move right / Center crop buttons
+            // 12 & 13. Accessibility custom actions on viewport (Move left, Move right, Center crop)
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeByContentDescription(activity, "Move left"))
+                val viewport = findNodeByContentDescription(activity, "Smart crop preview")!!
+                val actions = viewport.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+                val moveLeft = actions.firstOrNull { it.label == "Move left" }
+                assertNotNull("Expected Move left custom action", moveLeft)
+                assertTrue(moveLeft!!.action.invoke())
             }
             waitUntil(10_000L) {
                 val crop = viewModel.smartCropState.value.cropState?.normalizedCrop
@@ -424,7 +422,11 @@ class SmartCropInstrumentedTest {
             }
 
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeByContentDescription(activity, "Center crop"))
+                val viewport = findNodeByContentDescription(activity, "Smart crop preview")!!
+                val actions = viewport.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+                val centerAction = actions.firstOrNull { it.label == "Center crop" }
+                assertNotNull("Expected Center crop custom action", centerAction)
+                assertTrue(centerAction!!.action.invoke())
             }
             waitUntil(10_000L) {
                 val crop = viewModel.smartCropState.value.cropState?.normalizedCrop
@@ -432,19 +434,15 @@ class SmartCropInstrumentedTest {
             }
 
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeByContentDescription(activity, "Move right"))
+                val viewport = findNodeByContentDescription(activity, "Smart crop preview")!!
+                val actions = viewport.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+                val moveRight = actions.firstOrNull { it.label == "Move right" }
+                assertNotNull("Expected Move right custom action", moveRight)
+                assertTrue(moveRight!!.action.invoke())
             }
             waitUntil(10_000L) {
-                var ready = false
-                scenario.onActivity { activity ->
-                    val crop = viewModel.smartCropState.value.cropState?.normalizedCrop
-                    val viewport = findNodeByContentDescription(activity, "Smart crop preview")
-                    val hasCenterAction = viewport?.config
-                        ?.getOrNull(SemanticsActions.CustomActions)
-                        ?.any { it.label == "Center crop" } == true
-                    ready = crop != null && crop.left > centered11.left + 0.01 && hasCenterAction
-                }
-                ready
+                val crop = viewModel.smartCropState.value.cropState?.normalizedCrop
+                crop != null && crop.left > centered11.left + 0.01
             }
 
             // TalkBack CustomAccessibilityAction Center crop on viewport
@@ -519,10 +517,10 @@ class SmartCropInstrumentedTest {
             waitUntil(10_000L) {
                 var ready11 = false
                 scenario.onActivity { activity ->
-                    val moveUp = findNodeByContentDescription(activity, "Move up")
+                    val viewport = findNodeByContentDescription(activity, "Smart crop preview")
+                    val actions = viewport?.config?.getOrNull(SemanticsActions.CustomActions).orEmpty()
                     ready11 = viewModel.smartCropState.value.cropState?.selectedRatio == CropAspectRatio.SQUARE_1_1 &&
-                        moveUp != null &&
-                        !(SemanticsProperties.Disabled in moveUp.config)
+                        actions.any { it.label == "Move up" }
                 }
                 ready11
             }
@@ -561,22 +559,24 @@ class SmartCropInstrumentedTest {
                 var resetReady = false
                 scenario.onActivity { activity ->
                     val crop = viewModel.smartCropState.value.cropState?.normalizedCrop
-                    val moveUp = findNodeByContentDescription(activity, "Move up")
                     resetReady = crop != null &&
-                        kotlin.math.abs(crop.top - centered11.top) < 1e-6 &&
-                        moveUp != null &&
-                        !(SemanticsProperties.Disabled in moveUp.config)
+                        kotlin.math.abs(crop.top - centered11.top) < 1e-6
                 }
                 resetReady
             }
 
-            // Vertical movement enabled, horizontal disabled on portrait 1:1
+            // Vertical custom actions present, horizontal absent on portrait 1:1
             scenario.onActivity { activity ->
-                assertTrue(SemanticsProperties.Disabled in findNodeByContentDescription(activity, "Move left")!!.config)
-                assertTrue(SemanticsProperties.Disabled in findNodeByContentDescription(activity, "Move right")!!.config)
-                assertFalse(SemanticsProperties.Disabled in findNodeByContentDescription(activity, "Move up")!!.config)
-                assertFalse(SemanticsProperties.Disabled in findNodeByContentDescription(activity, "Move down")!!.config)
-                assertTrue(clickComposeNodeByContentDescription(activity, "Move up"))
+                val viewport = findNodeByContentDescription(activity, "Smart crop preview")!!
+                val actions = viewport.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+                val labels = actions.map { it.label }
+                assertFalse("Move left absent on portrait 1:1", "Move left" in labels)
+                assertFalse("Move right absent on portrait 1:1", "Move right" in labels)
+                assertTrue("Move up present on portrait 1:1", "Move up" in labels)
+                assertTrue("Move down present on portrait 1:1", "Move down" in labels)
+
+                val moveUpAction = actions.first { it.label == "Move up" }
+                assertTrue(moveUpAction.action.invoke())
             }
 
             waitUntil(10_000L) {
@@ -585,8 +585,11 @@ class SmartCropInstrumentedTest {
             }
 
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeByContentDescription(activity, "Move down"))
-                assertTrue(clickComposeNodeByContentDescription(activity, "Move down"))
+                val viewport = findNodeByContentDescription(activity, "Smart crop preview")!!
+                val actions = viewport.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+                val moveDownAction = actions.first { it.label == "Move down" }
+                assertTrue(moveDownAction.action.invoke())
+                assertTrue(moveDownAction.action.invoke())
             }
 
             waitUntil(10_000L) {
@@ -709,7 +712,6 @@ class SmartCropInstrumentedTest {
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
                     ok = "Smart Crop" in texts &&
-                        "Preview framing" in texts &&
                         "Reset crop" in texts &&
                         "864 × 1080" in texts
                 }
@@ -846,7 +848,7 @@ class SmartCropInstrumentedTest {
                 ok
             }
 
-            // 1:1 on square image fills 500x500 with movement disabled
+            // 1:1 on square image fills 500x500 with no movement actions
             scenario.onActivity { activity ->
                 assertTrue(clickComposeNodeWithText(activity, "1:1"))
             }
@@ -854,10 +856,9 @@ class SmartCropInstrumentedTest {
                 viewModel.smartCropState.value.cropState?.selectedRatio == CropAspectRatio.SQUARE_1_1
             }
             scenario.onActivity { activity ->
-                assertTrue(SemanticsProperties.Disabled in findNodeByContentDescription(activity, "Move left")!!.config)
-                assertTrue(SemanticsProperties.Disabled in findNodeByContentDescription(activity, "Move right")!!.config)
-                assertTrue(SemanticsProperties.Disabled in findNodeByContentDescription(activity, "Move up")!!.config)
-                assertTrue(SemanticsProperties.Disabled in findNodeByContentDescription(activity, "Move down")!!.config)
+                val viewport = findNodeByContentDescription(activity, "Smart crop preview")!!
+                val actions = viewport.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+                assertTrue("1:1 on square image has no movement actions", actions.isEmpty())
                 assertTrue(clickComposeNodeWithText(activity, "4:5"))
             }
             waitUntil(10_000L) {
@@ -869,8 +870,11 @@ class SmartCropInstrumentedTest {
                 ok
             }
             scenario.onActivity { activity ->
-                assertFalse(SemanticsProperties.Disabled in findNodeByContentDescription(activity, "Move left")!!.config)
-                assertTrue(SemanticsProperties.Disabled in findNodeByContentDescription(activity, "Move up")!!.config)
+                val viewport = findNodeByContentDescription(activity, "Smart crop preview")!!
+                val actions = viewport.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+                val labels = actions.map { it.label }
+                assertTrue("Move left present for 4:5 on square", "Move left" in labels)
+                assertFalse("Move up absent for 4:5 on square", "Move up" in labels)
             }
         } finally {
             scenario.close()
@@ -1213,6 +1217,62 @@ class SmartCropInstrumentedTest {
                         "Smart Crop" in findAllComposeTexts(activity)
                 }
                 retained
+            }
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test
+    fun test31_handleResizingAutoSwitchesRatioToCustomAndPersists(): Unit = runBlocking {
+        val validUri = fixtures.seedAsset("landscape_4000x3000.jpg")
+        lateinit var viewModel: PhotoViewModel
+
+        val scenario = ActivityScenario.launch(ComponentActivity::class.java)
+        try {
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    MaterialTheme {
+                        viewModel = ViewModelProvider(activity)[PhotoViewModel::class.java]
+                        PhotoScreenContent(
+                            viewModel = viewModel,
+                            paddingValues = PaddingValues(0.dp),
+                            onNavigateToBatch = {}
+                        )
+                    }
+                }
+            }
+
+            prepareSinglePhotoThroughViewModel(scenario, viewModel, validUri)
+            scenario.onActivity {
+                viewModel.openProof()
+                viewModel.openSmartCrop()
+            }
+            waitUntil(10_000L) {
+                viewModel.smartCropState.value.isOpen
+            }
+
+            // Select 9:16 preset ratio
+            scenario.onActivity {
+                viewModel.selectSmartCropRatio(CropAspectRatio.PORTRAIT_9_16)
+            }
+            waitUntil(10_000L) {
+                viewModel.smartCropState.value.cropState?.selectedRatio == CropAspectRatio.PORTRAIT_9_16
+            }
+
+            // Resize handle manually
+            scenario.onActivity {
+                viewModel.resizeSmartCropFrame(CropDragHandle.TOP_LEFT, -0.05, -0.05)
+            }
+            waitUntil(10_000L) {
+                viewModel.smartCropState.value.cropState?.selectedRatio == CropAspectRatio.CUSTOM
+            }
+
+            // Verify "Custom" option is selected in UI state
+            scenario.onActivity { activity ->
+                val customTab = findSmartCropTabNodeByText(activity, "Custom")
+                val isCustomSelected = customTab?.config?.getOrNull(SemanticsProperties.Selected) == true
+                assertTrue("Custom tab must be selected after manual resize", isCustomSelected)
             }
         } finally {
             scenario.close()

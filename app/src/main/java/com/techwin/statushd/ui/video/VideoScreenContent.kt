@@ -382,6 +382,8 @@ fun VideoScreenContent(
                                         sourceIdentifier = uiState.selectedVideoUri?.toString()
                                     )?.let { privacySafeShareViewModel.openPrompt(it) }
                                 },
+                                onBack = { viewModel.returnToVideoEditor() },
+                                onClose = { viewModel.prepareAnotherVideo() },
                                 onPrepareAnother = { viewModel.prepareAnotherVideo() },
                                 contentPadding = standardPadding
                             )
@@ -541,6 +543,10 @@ fun VideoScreenContent(
         }
     }
 
+    BackHandler(enabled = videoPartSetState is VideoPartSetUiState.Ready) {
+        viewModel.returnToVideoEditor()
+    }
+
     BackHandler(enabled = trimStudioState.isOpen) {
         viewModel.closeTrimStudio()
     }
@@ -561,6 +567,11 @@ fun VideoScreenContent(
                 onClose = { viewModel.closeTrimStudio() },
                 onAdjustStart = { newStart -> viewModel.adjustTrimStart(newStart) },
                 onAdjustEnd = { newEnd -> viewModel.adjustTrimEnd(newEnd) },
+                onSelectAudioTrack = { uri, name -> viewModel.selectAudioTrack(uri, name) },
+                onRemoveAudioTrack = { viewModel.removeAudioTrack() },
+                onToggleMuteOriginal = { muted -> viewModel.toggleMuteOriginal(muted) },
+                onSetVolumeBalance = { balance -> viewModel.setVolumeBalance(balance) },
+                onSetPlaybackSpeed = { speed -> viewModel.setPlaybackSpeed(speed) },
                 onResetTrim = { viewModel.resetTrimRange() },
                 onPrepareTrimmed = {
                     viewModel.closeTrimStudio()
