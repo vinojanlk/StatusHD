@@ -110,6 +110,8 @@ fun PhotoScreenContent(
     val uiState by viewModel.uiState.collectAsState()
     val proofState by viewModel.proofState.collectAsState()
     val smartCropState by viewModel.smartCropState.collectAsState()
+    val isCaptionStudioOpen by viewModel.isCaptionStudioOpen.collectAsState()
+    val captionDraft by viewModel.captionDraft.collectAsState()
     val impactPreview by viewModel.impactPreview.collectAsState()
     val preflightPrompt by viewModel.preflightPrompt.collectAsState()
     val isCheckingStorage by viewModel.isCheckingStorage.collectAsState()
@@ -625,6 +627,7 @@ fun PhotoScreenContent(
                         )?.let { privacySafeShareViewModel.openPrompt(it) }
                     },
                     onPreviewCrop = { viewModel.openSmartCrop() },
+                    onAddCaption = { viewModel.openCaptionStudio() },
                     onPrepareAnother = { viewModel.reset() },
                     reducedMotion = reducedMotion
                 )
@@ -657,6 +660,36 @@ fun PhotoScreenContent(
                 onMoveStep = { direction -> viewModel.moveSmartCropByStep(direction) },
                 onReset = { viewModel.resetSmartCrop() },
                 onPrepareCropped = { viewModel.prepareCroppedPhoto() },
+                reducedMotion = reducedMotion
+            )
+        }
+    }
+
+    BackHandler(enabled = isCaptionStudioOpen && savedState != null) {
+        viewModel.closeCaptionStudio()
+    }
+
+    AnimatedVisibility(
+        visible = isCaptionStudioOpen && savedState != null,
+        enter = fadeIn(tween(deckEntryMs)) + slideInVertically(tween(deckEntryMs)) { it / 16 },
+        exit = fadeOut(tween(deckEntryMs)),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(paddingValues)
+    ) {
+        if (savedState != null) {
+            PhotoCaptionStudio(
+                captionDraft = captionDraft,
+                preparedOutputUri = savedState.outputUri,
+                outputWidth = savedState.outputWidth,
+                outputHeight = savedState.outputHeight,
+                onClose = { viewModel.closeCaptionStudio() },
+                onUpdateText = { text -> viewModel.updateCaptionText(text) },
+                onUpdateStyle = { style -> viewModel.updateCaptionStyle(style) },
+                onUpdateAnchor = { anchor -> viewModel.updateCaptionAnchor(anchor) },
+                onUpdateSizeFraction = { size -> viewModel.updateCaptionSizeFraction(size) },
+                onUpdateBackground = { bg -> viewModel.updateCaptionBackground(bg) },
+                onResetDraft = { viewModel.resetCaptionDraft() },
                 reducedMotion = reducedMotion
             )
         }
