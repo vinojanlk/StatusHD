@@ -821,7 +821,7 @@ class StoragePreflightInstrumentedTest {
                     scenario.onActivity { activity ->
                         val texts = findAllComposeTexts(activity)
                         hasDialog = "Video preparation is active" in texts &&
-                            "Leave this screen while StatusHD continues preparing the video?" in texts &&
+                            "Leave this screen while FrameForge continues preparing the video?" in texts &&
                             "Stay" in texts &&
                             "Continue in background" in texts
                     }

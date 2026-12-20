@@ -111,10 +111,10 @@ class AppearanceThemeInstrumentedTest {
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
                     val descs = findAllContentDescriptions(activity)
-                    ok = "About StatusHD" in texts &&
-                        "StatusHD prepares media locally on your device." in texts &&
+                    ok = "About FrameForge" in texts &&
+                        "FrameForge prepares media locally on your device." in texts &&
                         "Messaging platforms may apply additional compression." in texts &&
-                        "StatusHD is an independent project and is not affiliated with, endorsed by or sponsored by WhatsApp or Meta." in texts &&
+                        "FrameForge is an independent project and is not affiliated with, endorsed by or sponsored by WhatsApp or Meta." in texts &&
                         "Appearance" !in texts &&
                         "Follow the device appearance setting" !in texts &&
                         "Always use the light appearance" !in texts &&
@@ -515,7 +515,7 @@ class AppearanceThemeInstrumentedTest {
         waitUntil(10_000L) {
             var opened = false
             scenario.onActivity { activity ->
-                if ("About StatusHD" in findAllComposeTexts(activity)) {
+                if ("About FrameForge" in findAllComposeTexts(activity)) {
                     opened = true
                 } else {
                     clickComposeNodeByContentDescription(activity, "About")
@@ -530,7 +530,7 @@ class AppearanceThemeInstrumentedTest {
         waitUntil(10_000L) {
             var dismissed = false
             scenario.onActivity { activity ->
-                dismissed = "About StatusHD" !in findAllComposeTexts(activity)
+                dismissed = "About FrameForge" !in findAllComposeTexts(activity)
             }
             dismissed
         }

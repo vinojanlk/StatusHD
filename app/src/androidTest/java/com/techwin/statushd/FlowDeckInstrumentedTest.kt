@@ -1129,7 +1129,7 @@ class FlowDeckInstrumentedTest {
                 var ok = false
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
-                    ok = "About StatusHD" in texts &&
+                    ok = "About FrameForge" in texts &&
                         "DESIGNED & BUILT BY" in texts &&
                         "VINOJAN" in texts &&
                         "Independent student project" in texts

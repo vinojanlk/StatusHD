@@ -16,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.MovieFilter
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +55,8 @@ import com.techwin.statushd.VideoViewModel
 import com.techwin.statushd.feature.recent.RecentCreationsViewModel
 import com.techwin.statushd.feature.status.SavedStatusViewModel
 import com.techwin.statushd.ui.components.FlowNavigationBar
+import com.techwin.statushd.ui.components.FrameForgeBrandHeader
+import com.techwin.statushd.ui.components.FrameForgeBrandMark
 import com.techwin.statushd.ui.components.ThemeModeOrb
 import com.techwin.statushd.ui.components.VinojanSignaturePlate
 import com.techwin.statushd.ui.components.rememberFlowDeckReducedMotion
@@ -138,41 +139,15 @@ fun StatusHdApp(
             topBar = {
                 TopAppBar(
                     title = {
-                        Column {
-                            Text(
-                                text = "StatusHD",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (showSubtitle) {
-                                Text(
-                                    text = "Private media preparation",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
+                        FrameForgeBrandHeader(
+                            showTagline = showSubtitle,
+                            isHeading = true
+                        )
                     },
                     navigationIcon = {
-                        Box(
-                            modifier = Modifier
-                                .padding(start = 16.dp, end = 8.dp)
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.MovieFilter,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
+                        FrameForgeBrandMark(
+                            modifier = Modifier.padding(start = 16.dp, end = 8.dp)
+                        )
                     },
                     actions = {
                         IconButton(
@@ -271,7 +246,7 @@ fun StatusHdApp(
                     },
                     text = {
                         Text(
-                            text = "Leave this screen while StatusHD continues preparing the video?",
+                            text = "Leave this screen while FrameForge continues preparing the video?",
                             modifier = Modifier.verticalScroll(rememberScrollState())
                         )
                     },
@@ -359,13 +334,18 @@ fun StatusHdApp(
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Text(
-                            text = "About StatusHD",
+                            text = "About FrameForge",
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Text("StatusHD prepares media locally on your device.")
+                        Text(
+                            text = "Prepare. Create. Share.",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text("FrameForge prepares media locally on your device.")
                         Text("Messaging platforms may apply additional compression.")
-                        Text("StatusHD is an independent project and is not affiliated with, endorsed by or sponsored by WhatsApp or Meta.")
+                        Text("FrameForge is an independent project and is not affiliated with, endorsed by or sponsored by WhatsApp or Meta.")
                         VinojanSignaturePlate()
                     }
                 }

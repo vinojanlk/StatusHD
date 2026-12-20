@@ -446,14 +446,14 @@ class CreatorCreditInstrumentedTest {
                     scenario.onActivity { activity ->
                         val texts = findAllComposeTexts(activity)
                         val bounds = findUnmergedTextBoundsInWindow(activity, "VINOJAN")
-                        ready = "About StatusHD" in texts && "VINOJAN" in texts && bounds != null && bounds.width() > 0
+                        ready = "About FrameForge" in texts && "VINOJAN" in texts && bounds != null && bounds.width() > 0
                     }
                     ready
                 }
                 delay(200L)
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
-                    assertTrue("About StatusHD title present in Light mode", "About StatusHD" in texts)
+                    assertTrue("About FrameForge title present in Light mode", "About FrameForge" in texts)
                     assertTrue("DESIGNED & BUILT BY present in Light mode", "DESIGNED & BUILT BY" in texts)
                     assertTrue("VINOJAN present in Light mode", "VINOJAN" in texts)
                     assertTrue("Independent student project present in Light mode", "Independent student project" in texts)
@@ -481,14 +481,14 @@ class CreatorCreditInstrumentedTest {
                     scenario.onActivity { activity ->
                         val texts = findAllComposeTexts(activity)
                         val bounds = findUnmergedTextBoundsInWindow(activity, "VINOJAN")
-                        ready = "About StatusHD" in texts && "VINOJAN" in texts && bounds != null && bounds.width() > 0
+                        ready = "About FrameForge" in texts && "VINOJAN" in texts && bounds != null && bounds.width() > 0
                     }
                     ready
                 }
                 delay(200L)
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
-                    assertTrue("About StatusHD title present in Dark mode", "About StatusHD" in texts)
+                    assertTrue("About FrameForge title present in Dark mode", "About FrameForge" in texts)
                     assertTrue("DESIGNED & BUILT BY present in Dark mode", "DESIGNED & BUILT BY" in texts)
                     assertTrue("VINOJAN present in Dark mode", "VINOJAN" in texts)
                     assertTrue("Independent student project present in Dark mode", "Independent student project" in texts)
@@ -517,7 +517,7 @@ class CreatorCreditInstrumentedTest {
                     var ready = false
                     scenario.onActivity { activity ->
                         val texts = findAllComposeTexts(activity)
-                        ready = "About StatusHD" in texts && "VINOJAN" in texts
+                        ready = "About FrameForge" in texts && "VINOJAN" in texts
                     }
                     ready
                 }
@@ -605,7 +605,7 @@ class CreatorCreditInstrumentedTest {
                 waitUntil(10_000L) {
                     var ready = false
                     scenario.onActivity { activity ->
-                        ready = "About StatusHD" in findAllComposeTexts(activity) &&
+                        ready = "About FrameForge" in findAllComposeTexts(activity) &&
                             "VINOJAN" in findAllComposeTexts(activity)
                     }
                     ready
@@ -754,7 +754,7 @@ class CreatorCreditInstrumentedTest {
         waitUntil(10_000L) {
             var opened = false
             scenario.onActivity { activity ->
-                if ("About StatusHD" in findAllComposeTexts(activity)) {
+                if ("About FrameForge" in findAllComposeTexts(activity)) {
                     opened = true
                 } else {
                     clickComposeNodeByContentDescription(activity, "About")
@@ -769,7 +769,7 @@ class CreatorCreditInstrumentedTest {
         waitUntil(10_000L) {
             var dismissed = false
             scenario.onActivity { activity ->
-                dismissed = "About StatusHD" !in findAllComposeTexts(activity)
+                dismissed = "About FrameForge" !in findAllComposeTexts(activity)
             }
             dismissed
         }

@@ -8,15 +8,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val DarkColorScheme = darkColorScheme(
-    primary = PrimaryGreen,
+    primary = PrimaryCyanDark,
     onPrimary = BgDark,
     primaryContainer = PrimaryContainerDark,
-    onPrimaryContainer = TextPrimary,
-    secondary = AccentBlue,
+    onPrimaryContainer = OnPrimaryContainerDark,
+    secondary = SecondaryAmberDark,
     onSecondary = BgDark,
     secondaryContainer = SecondaryContainerDark,
     onSecondaryContainer = OnSecondaryContainerDark,
-    tertiary = AccentWarm,
+    tertiary = PrimaryCyanDark,
     onTertiary = BgDark,
     background = BgDark,
     onBackground = TextPrimary,
@@ -28,7 +28,7 @@ private val DarkColorScheme = darkColorScheme(
     surfaceVariant = SurfaceElevated,
     onSurfaceVariant = TextSecondary,
     outline = OutlineDark,
-    outlineVariant = OutlineDark,
+    outlineVariant = OutlineVariantDark,
     error = ErrorRed,
     onError = Color.White,
     errorContainer = ErrorRed.copy(alpha = 0.1f),
@@ -36,15 +36,15 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = PrimaryGreenLight,
+    primary = PrimaryCyanLight,
     onPrimary = Color.White,
     primaryContainer = PrimaryContainerLight,
     onPrimaryContainer = OnPrimaryContainerLight,
-    secondary = AccentBlueLight,
+    secondary = SecondaryAmberLight,
     onSecondary = Color.White,
     secondaryContainer = SecondaryContainerLight,
     onSecondaryContainer = OnSecondaryContainerLight,
-    tertiary = AccentWarmLight,
+    tertiary = SecondaryAmberLight,
     onTertiary = Color.White,
     background = BgLight,
     onBackground = TextPrimaryLight,

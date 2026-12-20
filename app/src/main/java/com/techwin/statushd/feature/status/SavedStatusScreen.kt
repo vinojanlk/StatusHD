@@ -121,13 +121,13 @@ fun SavedStatusScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        "StatusHD reads only the folder you select. StatusHD does not read chats, contacts or messages.",
+                        "FrameForge reads only the folder you select. FrameForge does not read chats, contacts or messages.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        "StatusHD is an independent project and is not affiliated with, endorsed by or sponsored by WhatsApp or Meta.",
+                        "FrameForge is an independent project and is not affiliated with, endorsed by or sponsored by WhatsApp or Meta.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.outline,
                         textAlign = TextAlign.Center
