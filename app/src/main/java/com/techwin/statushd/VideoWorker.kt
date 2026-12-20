@@ -48,6 +48,10 @@ class VideoWorker(
             val trimEnabled = inputData.getBoolean("trimEnabled", false)
             val trimStartMs = inputData.getLong("trimStartMs", 0L)
             val trimEndMs = inputData.getLong("trimEndMs", 0L)
+            val selectedAudioUriString = inputData.getString("selectedAudioUri")
+            val isOriginalMuted = inputData.getBoolean("isOriginalMuted", false)
+            val volumeBalance = inputData.getFloat("volumeBalance", 0.5f)
+            val speed = inputData.getFloat("speed", 1.0f)
 
             if (trimEnabled) {
                 val validation = VideoTrimPolicy.validate(trimStartMs, trimEndMs, durationMs)
@@ -60,6 +64,7 @@ class VideoWorker(
                 ?: "HD_Status_${System.currentTimeMillis()}.mp4"
 
             val uri = Uri.parse(inputUriString)
+            val audioUri = selectedAudioUriString?.let { Uri.parse(it) }
 
             var lastNotificationTime = 0L
             var lastProgress = -1
@@ -76,6 +81,10 @@ class VideoWorker(
                 trimEnabled = trimEnabled,
                 trimStartMs = trimStartMs,
                 trimEndMs = trimEndMs,
+                selectedAudioUri = audioUri,
+                isOriginalMuted = isOriginalMuted,
+                volumeBalance = volumeBalance,
+                speed = speed,
                 progressCallback = { progress ->
                     val now = System.currentTimeMillis()
                     if (progress != lastProgress && (now - lastNotificationTime >= 300 || progress == 100)) {

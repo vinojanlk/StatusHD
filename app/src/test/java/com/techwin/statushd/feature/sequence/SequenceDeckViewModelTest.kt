@@ -7,6 +7,7 @@ import com.techwin.statushd.feature.recent.RecentCreationOrigin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -639,5 +640,70 @@ class SequenceDeckViewModelTest {
         // Verify state object remains URI-free
         assertFalse(terminalCard.toString().contains("content://"))
         assertFalse(terminalCard.toString().contains("/storage/"))
+    }
+
+    // 45. Per-item caption update
+    @Test
+    fun `updateItemCaption updates caption for target item`() {
+        viewModel.initialize(listOf(creation("A"), creation("B")))
+        viewModel.updateItemCaption("A", "First story caption")
+        assertEquals("First story caption", viewModel.uiState.value.captions["A"])
+        assertNull(viewModel.uiState.value.captions["B"])
+    }
+
+    // 46. Reset guided share progress
+    @Test
+    fun `resetGuidedShareProgress resets completed and skipped ids`() {
+        viewModel.initialize(listOf(creation("A"), creation("B")))
+        viewModel.startGuidedShare()
+        viewModel.markCurrentCompleteAndContinue()
+        assertTrue(viewModel.uiState.value.completedIds.contains("A"))
+
+        viewModel.resetGuidedShareProgress()
+        assertTrue(viewModel.uiState.value.completedIds.isEmpty())
+        assertTrue(viewModel.uiState.value.skippedIds.isEmpty())
+        assertEquals(0, viewModel.uiState.value.guidedShareIndex)
+    }
+
+    // 47. Add imported media items
+    @Test
+    fun `addMediaItems appends new media items to deck`() {
+        viewModel.initialize(listOf(creation("A")))
+        val newItem = SequenceMediaItem(
+            id = "imported_1",
+            ordinal = 1,
+            mediaType = SequenceMediaType.PHOTO,
+            durationMs = null,
+            availability = SequenceAvailability.AVAILABLE
+        )
+        viewModel.addMediaItems(listOf(newItem))
+        assertEquals(listOf("A", "imported_1"), ids())
+    }
+
+    // 48. Sequence deck state persistence codec
+    @Test
+    fun `SequenceDeckCodec encodes and decodes persisted state correctly`() {
+        viewModel.initialize(listOf(creation("A"), creation("B")))
+        viewModel.updateItemCaption("A", "Caption A")
+
+        val state = viewModel.uiState.value
+        val persistedState = SequenceDeckPersistedState(
+            items = state.items,
+            captions = state.captions,
+            photoDurationSeconds = state.photoDurationSeconds,
+            mode = state.mode,
+            guidedShareIndex = state.guidedShareIndex,
+            completedIds = state.completedIds,
+            skippedIds = state.skippedIds,
+            unavailableIds = state.unavailableIds
+        )
+
+        val encoded = SequenceDeckCodec.encode(persistedState)
+        assertTrue(encoded.isNotBlank())
+
+        val decoded = SequenceDeckCodec.decode(encoded)
+        assertNotNull(decoded)
+        assertEquals(2, decoded!!.items.size)
+        assertEquals("Caption A", decoded.captions["A"])
     }
 }

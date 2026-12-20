@@ -154,9 +154,9 @@ object FlowDeckPolicy {
                 SavedPortalVisualState.DISCONNECTED -> FlowDeckHeaderState(
                     destination = FlowDeckDestination.SAVED,
                     label = "SAVED",
-                    title = "Connect your status folder",
-                    supportingText = "Choose the folder where your messaging app stores viewed status media.",
-                    actionLabel = "Choose folder",
+                    title = "No statuses loaded",
+                    supportingText = "Tap retry to load available status media.",
+                    actionLabel = "Retry",
                     tone = FlowDeckTone.TERTIARY,
                     artworkType = FlowDeckArtworkType.SAVED_DISCONNECTED
                 )
@@ -208,7 +208,10 @@ object FlowDeckPolicy {
     ): List<FlowDeckModeOption<PhotoQualityMode>> {
         if (impactPreview != null) {
             return impactPreview.options.map { option ->
-                val primaryBen = if (option.noUpscaleApplied) "Original dimensions preserved" else "${option.outputWidth} × ${option.outputHeight}"
+                val primaryBen = when (option.mode) {
+                    PhotoQualityMode.STATUS_HD -> "Optimized for Status • Crisp detail"
+                    PhotoQualityMode.SMALLER_FILE -> "Faster sharing • Reduced file size"
+                }
                 val cd = if (option.noUpscaleApplied) {
                     "${option.title}. Original dimensions preserved at ${option.outputWidth} by ${option.outputHeight} pixels. Quality ${option.jpegQuality}."
                 } else {
@@ -219,7 +222,7 @@ object FlowDeckPolicy {
                     title = option.title,
                     badgeText = "Quality ${option.jpegQuality}",
                     primaryBenefit = primaryBen,
-                    detailText = option.mode.desc,
+                    detailText = "",
                     isSelected = selectedMode == option.mode,
                     contentDescription = cd
                 )
@@ -230,16 +233,16 @@ object FlowDeckPolicy {
                 value = PhotoQualityMode.STATUS_HD,
                 title = "Status HD",
                 badgeText = "Quality 90",
-                primaryBenefit = "Higher detail",
-                detailText = "Best for photography",
+                primaryBenefit = "Optimized for Status • Crisp detail",
+                detailText = "",
                 isSelected = selectedMode == PhotoQualityMode.STATUS_HD
             ),
             FlowDeckModeOption(
                 value = PhotoQualityMode.SMALLER_FILE,
                 title = "Smaller File",
                 badgeText = "Quality 80",
-                primaryBenefit = "Reduced size",
-                detailText = "Best for faster sharing",
+                primaryBenefit = "Faster sharing • Reduced file size",
+                detailText = "",
                 isSelected = selectedMode == PhotoQualityMode.SMALLER_FILE
             )
         )

@@ -135,7 +135,7 @@ class FrameForgeNavigationInstrumentedTest {
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
                     ok = "Smart Crop" in texts &&
-                        "Video Trim" in texts &&
+                        "Video Maker" in texts &&
                         "Sequence Deck" in texts &&
                         "Privacy-Safe Share" in texts &&
                         "Caption Studio" !in texts

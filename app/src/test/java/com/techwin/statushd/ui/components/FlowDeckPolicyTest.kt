@@ -46,8 +46,8 @@ class FlowDeckPolicyTest {
             destination = FlowDeckDestination.SAVED,
             savedPortalState = SavedPortalVisualState.DISCONNECTED
         )
-        assertEquals("Connect your status folder", disconnected.title)
-        assertEquals("Choose folder", disconnected.actionLabel)
+        assertEquals("No statuses loaded", disconnected.title)
+        assertEquals("Retry", disconnected.actionLabel)
         assertEquals(FlowDeckArtworkType.SAVED_DISCONNECTED, disconnected.artworkType)
 
         val connectedEmpty = FlowDeckPolicy.headerStateFor(

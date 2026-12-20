@@ -29,8 +29,13 @@ object VideoProcessor {
         trimEnabled: Boolean = false,
         trimStartMs: Long = 0L,
         trimEndMs: Long = 0L,
+        selectedAudioUri: Uri? = null,
+        isOriginalMuted: Boolean = false,
+        volumeBalance: Float = 0.5f,
+        speed: Float = 1.0f,
         progressCallback: (Int) -> Unit
     ): ProcessingResult = withContext(Dispatchers.IO) {
+        // TODO: Mux added audio track ($selectedAudioUri), apply original mute ($isOriginalMuted), balance ($volumeBalance), and speed ($speed) in export pipeline
         val cacheDir = context.cacheDir
         val inputFile = File(cacheDir, "input_video.mp4")
 
@@ -111,6 +116,13 @@ object VideoProcessor {
                 outPattern
             ))
 
+            fun cleanupOutputFiles() {
+                try {
+                    cacheDir.listFiles { _, name -> name.startsWith("output_") && name.endsWith(".mp4") }
+                        ?.forEach { it.delete() }
+                } catch (_: Exception) {}
+            }
+
             var lastProgress = 0
             return@withContext suspendCancellableCoroutine<ProcessingResult> { continuation ->
                 val session = FFmpegKit.executeWithArgumentsAsync(command.toTypedArray(), { session ->
@@ -119,8 +131,10 @@ object VideoProcessor {
                         val outputs = cacheDir.listFiles { _, name -> name.startsWith("output_") && name.endsWith(".mp4") }?.sorted()?.toList() ?: emptyList()
                         continuation.resume(ProcessingResult(true, outputs, null))
                     } else if (ReturnCode.isCancel(returnCode)) {
+                        cleanupOutputFiles()
                         continuation.resume(ProcessingResult(false, emptyList(), "Cancelled"))
                     } else {
+                        cleanupOutputFiles()
                         continuation.resume(ProcessingResult(false, emptyList(), "FFmpeg Error: ${session.failStackTrace}"))
                     }
                 }, { log ->
@@ -141,12 +155,16 @@ object VideoProcessor {
                     FFmpegKit.cancel(session.sessionId)
                     try {
                         if (inputFile.exists()) inputFile.delete()
-                        cacheDir.listFiles { _, name -> name.startsWith("output_") && name.endsWith(".mp4") }?.forEach { it.delete() }
                     } catch (_: Exception) {}
+                    cleanupOutputFiles()
                 }
             }
         } catch (e: Exception) {
             e.printStackTrace()
+            try {
+                cacheDir.listFiles { _, name -> name.startsWith("output_") && name.endsWith(".mp4") }
+                    ?.forEach { it.delete() }
+            } catch (_: Exception) {}
             return@withContext ProcessingResult(false, emptyList(), e.message ?: "Unknown error")
         } finally {
             if (inputFile.exists()) inputFile.delete()

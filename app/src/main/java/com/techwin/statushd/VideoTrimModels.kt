@@ -21,5 +21,10 @@ data class VideoTrimStudioState(
     val isOpen: Boolean = false,
     val trimRange: VideoTrimRange? = null,
     val isPlaying: Boolean = false,
-    val currentPositionMs: Long = 0L
+    val currentPositionMs: Long = 0L,
+    val selectedAudioUri: android.net.Uri? = null,
+    val selectedAudioTrackName: String? = null,
+    val isOriginalMuted: Boolean = false,
+    val volumeBalance: Float = 0.5f,
+    val speed: Float = 1.0f
 )

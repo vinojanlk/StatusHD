@@ -4,11 +4,14 @@ import android.content.ContentResolver
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileInputStream
 import java.util.Locale
 
 data class TreeChildEntry(
@@ -36,6 +39,12 @@ internal data class ScannedStatusEntry(
     val width: Int = 0,
     val height: Int = 0
 )
+
+sealed interface DirectStatusAccessResult {
+    data class Loaded(val items: List<StatusMediaItem>) : DirectStatusAccessResult
+    object Blocked : DirectStatusAccessResult
+    object Unavailable : DirectStatusAccessResult
+}
 
 interface StatusTreeSource {
     fun getRootDisplayName(treeUri: Uri, rootDocumentId: String): String?
@@ -180,6 +189,169 @@ class StatusFolderRepository(
                 height = entry.height
             )
         }
+    }
+
+    @Suppress("DEPRECATION")
+    suspend fun queryDirectStatusFolders(
+        candidateDirs: List<File> = defaultDirectStatusDirectories()
+    ): DirectStatusAccessResult = withContext(Dispatchers.IO) {
+        var foundReadableDir = false
+        var wasBlocked = false
+        val items = mutableListOf<StatusMediaItem>()
+        val seenPaths = HashSet<String>()
+
+        for (dir in candidateDirs) {
+            try {
+                val dirExists = dir.exists() && dir.isDirectory
+                val parentFile = dir.parentFile
+                val parentExists = parentFile?.exists() == true
+                val parentNameLower = parentFile?.name?.lowercase(Locale.ROOT) ?: ""
+
+                if (!dirExists && !parentExists) continue
+
+                if (!dirExists && parentExists) {
+                    if (parentNameLower in ALLOWED_WHATSAPP_SEGMENTS) {
+                        wasBlocked = true
+                    }
+                    continue
+                }
+
+                val files = dir.listFiles()
+                if (files == null) {
+                    wasBlocked = true
+                    continue
+                }
+                foundReadableDir = true
+                for (file in files) {
+                    if (!file.isFile) continue
+                    if (file.name.startsWith(".")) continue
+                    val size = file.length()
+                    if (size <= 0L) continue
+                    val pathKey = file.absolutePath
+                    if (!seenPaths.add(pathKey)) continue
+
+                    val entry = TreeChildEntry(
+                        documentId = pathKey,
+                        displayName = file.name,
+                        mimeType = "",
+                        size = size,
+                        lastModified = file.lastModified()
+                    )
+                    val classified = classifyEntry(entry) {
+                        readLocalHeader(file)
+                    } ?: continue
+                    val (mediaType, resolvedMime) = classified
+                    val itemUri = Uri.fromFile(file)
+                    var durationMs = 0L
+                    var width = 0
+                    var height = 0
+                    if (mediaType == StatusMediaType.VIDEO) {
+                        val meta = extractLocalVideoMetadata(file)
+                        if (meta != null) {
+                            durationMs = meta.durationMs
+                            width = meta.width
+                            height = meta.height
+                        }
+                    }
+                    items.add(
+                        StatusMediaItem(
+                            documentId = pathKey,
+                            uri = itemUri,
+                            displayName = file.name,
+                            mimeType = resolvedMime,
+                            size = size,
+                            lastModified = file.lastModified(),
+                            mediaType = mediaType,
+                            durationMs = durationMs,
+                            width = width,
+                            height = height
+                        )
+                    )
+                }
+            } catch (_: SecurityException) {
+                wasBlocked = true
+            } catch (_: Exception) {
+                wasBlocked = true
+            }
+        }
+
+        if (foundReadableDir) {
+            items.sortByDescending { it.lastModified }
+            val bounded = if (items.size > MAX_INITIAL_ITEMS) items.subList(0, MAX_INITIAL_ITEMS) else items
+            DirectStatusAccessResult.Loaded(bounded)
+        } else if (wasBlocked) {
+            DirectStatusAccessResult.Blocked
+        } else {
+            DirectStatusAccessResult.Unavailable
+        }
+    }
+
+    private fun readLocalHeader(file: File): Pair<ByteArray, Int>? {
+        return try {
+            FileInputStream(file).use { stream ->
+                val buffer = ByteArray(32)
+                val bytesRead = stream.read(buffer, 0, 32)
+                if (bytesRead >= 8) buffer to bytesRead else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun extractLocalVideoMetadata(file: File): VideoMetadata? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(file.absolutePath)
+            val durStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            val wStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+            val hStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+            VideoMetadata(
+                durationMs = durStr?.toLongOrNull() ?: 0L,
+                width = wStr?.toIntOrNull() ?: 0,
+                height = hStr?.toIntOrNull() ?: 0
+            )
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { retriever.release() } catch (_: Exception) {}
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun defaultDirectStatusDirectories(): List<File> {
+        val roots = mutableListOf<File>()
+        try {
+            Environment.getExternalStorageDirectory()?.let { roots.add(it) }
+        } catch (_: Exception) {}
+
+        listOf(
+            "/storage/emulated/0",
+            "/storage/emulated/999",
+            "/sdcard",
+            "/storage/self/primary"
+        ).forEach { path ->
+            val f = File(path)
+            if (f.exists() && f.isDirectory && f !in roots) {
+                roots.add(f)
+            }
+        }
+
+        val relativePaths = listOf(
+            "Android/media/com.whatsapp/WhatsApp/Media/.Statuses",
+            "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/.Statuses",
+            "WhatsApp/Media/.Statuses",
+            "WhatsApp Business/Media/.Statuses",
+            "Android/media/com.whatsapp/WhatsApp/Media/.Statuses/.Statuses",
+            "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/.Statuses/.Statuses"
+        )
+
+        val result = mutableListOf<File>()
+        for (r in roots) {
+            for (rel in relativePaths) {
+                result.add(File(r, rel))
+            }
+        }
+        return result
     }
 
     internal fun scanStatusFolder(

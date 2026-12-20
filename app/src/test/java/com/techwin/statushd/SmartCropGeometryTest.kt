@@ -455,4 +455,49 @@ class SmartCropGeometryTest {
             assertTrue(pixels.top + pixels.height <= state.sourceHeight)
         }
     }
+
+    @Test
+    fun `31 custom aspect ratio unlocks free handle dragging`() {
+        var state = SmartCropGeometry.createInitialState(1000, 1000, CropAspectRatio.CUSTOM)
+        val initialCrop = state.normalizedCrop
+
+        // Drag top-left corner handle right and down
+        state = SmartCropGeometry.resizeCropFrame(state, CropDragHandle.TOP_LEFT, 0.1, 0.2)
+        assertEquals(CropAspectRatio.CUSTOM, state.selectedRatio)
+        assertTrue(state.normalizedCrop.left > initialCrop.left)
+        assertTrue(state.normalizedCrop.top > initialCrop.top)
+        assertEquals(initialCrop.right, state.normalizedCrop.right, 1e-6)
+        assertEquals(initialCrop.bottom, state.normalizedCrop.bottom, 1e-6)
+
+        // Drag right edge handle right
+        val beforeRightEdge = state.normalizedCrop
+        state = SmartCropGeometry.resizeCropFrame(state, CropDragHandle.RIGHT_EDGE, 0.05, 0.0)
+        assertEquals(CropAspectRatio.CUSTOM, state.selectedRatio)
+        assertTrue(state.normalizedCrop.right > beforeRightEdge.right)
+        assertEquals(beforeRightEdge.left, state.normalizedCrop.left, 1e-6)
+    }
+
+    @Test
+    fun `32 manual handle dragging from preset ratio automatically switches ratio to CUSTOM`() {
+        val initialPreset = SmartCropGeometry.createInitialState(3000, 4000, CropAspectRatio.SQUARE_1_1)
+        assertEquals(CropAspectRatio.SQUARE_1_1, initialPreset.selectedRatio)
+
+        // Drag bottom-right corner outwards
+        val resized = SmartCropGeometry.resizeCropFrame(initialPreset, CropDragHandle.BOTTOM_RIGHT, -0.05, 0.05)
+        assertEquals(CropAspectRatio.CUSTOM, resized.selectedRatio)
+        assertTrue(resized.normalizedCrop.bottom > initialPreset.normalizedCrop.bottom)
+    }
+
+    @Test
+    fun `33 pinch-zoom scales crop frame and automatically switches ratio to CUSTOM`() {
+        val initial = SmartCropGeometry.createInitialState(2000, 1000, CropAspectRatio.SQUARE_1_1)
+        val zoomedIn = SmartCropGeometry.zoomCropFrame(initial, 0.8)
+        assertEquals(CropAspectRatio.CUSTOM, zoomedIn.selectedRatio)
+        assertTrue(zoomedIn.normalizedCrop.width < initial.normalizedCrop.width)
+        assertTrue(zoomedIn.normalizedCrop.height < initial.normalizedCrop.height)
+
+        val zoomedOut = SmartCropGeometry.zoomCropFrame(zoomedIn, 1.25)
+        assertEquals(CropAspectRatio.CUSTOM, zoomedOut.selectedRatio)
+        assertTrue(zoomedOut.normalizedCrop.width > zoomedIn.normalizedCrop.width)
+    }
 }
