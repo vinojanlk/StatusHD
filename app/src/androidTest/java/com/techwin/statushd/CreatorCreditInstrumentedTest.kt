@@ -632,14 +632,7 @@ class CreatorCreditInstrumentedTest {
         runBlocking {
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
-                waitUntil(10_000L) {
-                    var ready = false
-                    scenario.onActivity { activity ->
-                        val texts = findAllComposeTexts(activity)
-                        ready = "Choose video" in texts || "StatusHD" in texts
-                    }
-                    ready
-                }
+                FrameForgeTestNavigation.navigateToCreateVideo(scenario)
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
                     assertFalse("DESIGNED & BUILT BY must be absent from Video screen", "DESIGNED & BUILT BY" in texts)
@@ -682,7 +675,7 @@ class CreatorCreditInstrumentedTest {
         runBlocking {
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
-                clickTabAndWaitForText(scenario, "Saved", "Saved")
+                FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
                     assertFalse("DESIGNED & BUILT BY must be absent from Saved screen", "DESIGNED & BUILT BY" in texts)
@@ -703,14 +696,7 @@ class CreatorCreditInstrumentedTest {
         runBlocking {
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
-                waitUntil(10_000L) {
-                    var ready = false
-                    scenario.onActivity { activity ->
-                        val texts = findAllComposeTexts(activity)
-                        ready = "Choose video" in texts || "StatusHD" in texts
-                    }
-                    ready
-                }
+                FrameForgeTestNavigation.navigateToCreateVideo(scenario)
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
                     assertFalse(
@@ -787,7 +773,12 @@ class CreatorCreditInstrumentedTest {
                 if (expectedText in texts) {
                     done = true
                 } else {
-                    clickComposeNodeWithText(activity, tabLabel)
+                    when (tabLabel) {
+                        "Video" -> FrameForgeTestNavigation.openCreateVideo(activity)
+                        "Photo" -> FrameForgeTestNavigation.openCreatePhoto(activity)
+                        "Saved" -> FrameForgeTestNavigation.openLibrarySaved(activity)
+                        else -> clickComposeNodeWithText(activity, tabLabel)
+                    }
                 }
             }
             done

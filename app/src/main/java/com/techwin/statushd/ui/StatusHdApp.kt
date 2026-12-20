@@ -2,7 +2,6 @@ package com.techwin.statushd.ui
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
@@ -32,38 +30,47 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.techwin.statushd.BatchPhotoSelectionPolicy
 import com.techwin.statushd.BatchPhotoViewModel
 import com.techwin.statushd.BatchState
+import com.techwin.statushd.PhotoUiState
 import com.techwin.statushd.PhotoViewModel
 import com.techwin.statushd.VideoViewModel
+import com.techwin.statushd.feature.recent.RecentCreationAvailability
 import com.techwin.statushd.feature.recent.RecentCreationsViewModel
 import com.techwin.statushd.feature.status.SavedStatusViewModel
-import com.techwin.statushd.ui.components.FlowNavigationBar
 import com.techwin.statushd.ui.components.FrameForgeBrandHeader
 import com.techwin.statushd.ui.components.FrameForgeBrandMark
 import com.techwin.statushd.ui.components.ThemeModeOrb
 import com.techwin.statushd.ui.components.VinojanSignaturePlate
-import com.techwin.statushd.ui.components.rememberFlowDeckReducedMotion
+import com.techwin.statushd.ui.navigation.CreateWorkflow
+import com.techwin.statushd.ui.navigation.FrameForgeCreateScreen
+import com.techwin.statushd.ui.navigation.FrameForgeDestination
+import com.techwin.statushd.ui.navigation.FrameForgeLibraryScreen
+import com.techwin.statushd.ui.navigation.FrameForgeNavigationBar
+import com.techwin.statushd.ui.navigation.FrameForgeNavigationPolicy
+import com.techwin.statushd.ui.navigation.FrameForgeNavigationState
+import com.techwin.statushd.ui.navigation.FrameForgeTool
+import com.techwin.statushd.ui.navigation.FrameForgeToolsScreen
+import com.techwin.statushd.ui.navigation.LibrarySection
+import com.techwin.statushd.ui.navigation.NavigationTransitionResult
+import com.techwin.statushd.ui.navigation.ToolAvailabilityContext
+import com.techwin.statushd.ui.navigation.ToolRouteDecision
 import com.techwin.statushd.ui.photo.BatchPhotoScreenContent
 import com.techwin.statushd.ui.photo.PhotoScreenContent
-import com.techwin.statushd.ui.recent.RecentCreationsScreen
-import com.techwin.statushd.ui.saved.SavedStatusScreenContent
 import com.techwin.statushd.ui.theme.AppearanceViewModel
 import com.techwin.statushd.ui.video.VideoScreenContent
 
@@ -77,135 +84,213 @@ fun StatusHdApp(
     appearanceViewModel: AppearanceViewModel = viewModel(),
     recentCreationsViewModel: RecentCreationsViewModel = viewModel()
 ) {
-    var selectedTab by rememberSaveable { mutableStateOf(0) }
-    var showRecentCreations by rememberSaveable { mutableStateOf(false) }
+    var destinationOrdinal by rememberSaveable { mutableIntStateOf(FrameForgeDestination.CREATE.ordinal) }
+    var activeWorkflowOrdinal by rememberSaveable { mutableIntStateOf(-1) }
+    var librarySectionOrdinal by rememberSaveable { mutableIntStateOf(LibrarySection.RECENT_CREATIONS.ordinal) }
     var showAbout by remember { mutableStateOf(false) }
     var isBatchActive by rememberSaveable { mutableStateOf(false) }
-    var pendingNavigationTab by remember { mutableStateOf<Int?>(null) }
-    var pendingBatchNavigationTab by remember { mutableStateOf<Int?>(null) }
+
+    var pendingVideoTargetDest by remember { mutableStateOf<FrameForgeDestination?>(null) }
+    var pendingVideoTargetWorkflow by remember { mutableStateOf<CreateWorkflow?>(null) }
+    var showPendingVideoDialog by remember { mutableStateOf(false) }
+
+    var pendingBatchTargetDest by remember { mutableStateOf<FrameForgeDestination?>(null) }
+    var pendingBatchTargetWorkflow by remember { mutableStateOf<CreateWorkflow?>(null) }
+    var showPendingBatchDialog by remember { mutableStateOf(false) }
+
+    val navState = FrameForgeNavigationState(
+        destination = FrameForgeDestination.entries[destinationOrdinal.coerceIn(0, FrameForgeDestination.entries.lastIndex)],
+        activeCreateWorkflow = activeWorkflowOrdinal.takeIf { it in CreateWorkflow.entries.indices }?.let { CreateWorkflow.entries[it] },
+        librarySection = LibrarySection.entries[librarySectionOrdinal.coerceIn(0, LibrarySection.entries.lastIndex)]
+    )
+
+    fun applyNavState(updated: FrameForgeNavigationState) {
+        destinationOrdinal = updated.destination.ordinal
+        activeWorkflowOrdinal = updated.activeCreateWorkflow?.ordinal ?: -1
+        librarySectionOrdinal = updated.librarySection.ordinal
+    }
 
     val context = LocalContext.current
     val density = LocalDensity.current
     val containerWidthPx = LocalWindowInfo.current.containerSize.width
     val showSubtitle = with(density) { containerWidthPx.toDp() >= 600.dp }
-    val reducedMotion = rememberFlowDeckReducedMotion()
 
     val currentThemeMode by appearanceViewModel.themeMode.collectAsStateWithLifecycle()
     val videoUiState by videoViewModel.uiState.collectAsStateWithLifecycle()
+    val photoUiState by photoViewModel.uiState.collectAsStateWithLifecycle()
     val batchSnapshot by batchPhotoViewModel.snapshot.collectAsStateWithLifecycle()
+    val recentItems by recentCreationsViewModel.creations.collectAsStateWithLifecycle()
 
     val isVideoProcessing = videoUiState.isProcessing
     val isBatchRunningOrStopping = isBatchActive &&
         (batchSnapshot?.state == BatchState.Running || batchSnapshot?.state == BatchState.Stopping)
 
+    val toolAvailabilityContext = ToolAvailabilityContext(
+        hasPreparedPhoto = photoUiState is PhotoUiState.Saved,
+        hasSelectedVideo = videoUiState.selectedVideoUri != null,
+        hasPreparedRecentOutputs = recentItems.any { it.availability == RecentCreationAvailability.AVAILABLE },
+        isCaptionStudioIntegrated = false
+    )
+
     LaunchedEffect(Unit) {
         recentCreationsViewModel.reconcileAvailability()
     }
 
-    LaunchedEffect(batchSnapshot?.state, pendingBatchNavigationTab) {
-        val target = pendingBatchNavigationTab
-        if (target != null && batchSnapshot?.state == BatchState.Finished) {
-            pendingBatchNavigationTab = null
+    LaunchedEffect(batchSnapshot?.state, showPendingBatchDialog) {
+        if (showPendingBatchDialog && batchSnapshot?.state == BatchState.Finished) {
+            val dest = pendingBatchTargetDest ?: FrameForgeDestination.CREATE
+            val workflow = pendingBatchTargetWorkflow
+            showPendingBatchDialog = false
+            pendingBatchTargetDest = null
+            pendingBatchTargetWorkflow = null
             batchPhotoViewModel.reset()
             isBatchActive = false
-            selectedTab = target
+            applyNavState(
+                navState.copy(
+                    destination = dest,
+                    activeCreateWorkflow = workflow
+                )
+            )
         }
     }
 
-    fun handleTabClick(targetTab: Int) {
-        if (selectedTab == targetTab) return
-        when {
-            selectedTab == 0 && isVideoProcessing -> {
-                pendingNavigationTab = targetTab
+    fun handleTransition(result: NavigationTransitionResult) {
+        when (result) {
+            is NavigationTransitionResult.Updated -> applyNavState(result.state)
+            is NavigationTransitionResult.ConfirmActiveVideo -> {
+                pendingVideoTargetDest = result.targetDestination
+                pendingVideoTargetWorkflow = result.targetWorkflow
+                showPendingVideoDialog = true
             }
-            selectedTab == 1 && isBatchRunningOrStopping -> {
-                pendingBatchNavigationTab = targetTab
+            is NavigationTransitionResult.ConfirmActiveBatch -> {
+                pendingBatchTargetDest = result.targetDestination
+                pendingBatchTargetWorkflow = result.targetWorkflow
+                showPendingBatchDialog = true
             }
-            else -> {
-                selectedTab = targetTab
-            }
+            NavigationTransitionResult.AllowSystemBack -> Unit
         }
     }
 
-    if (showRecentCreations) {
-        BackHandler(enabled = true) {
-            showRecentCreations = false
-        }
-        RecentCreationsScreen(
-            onBack = { showRecentCreations = false }
+    val shouldInterceptBack = navState.destination != FrameForgeDestination.CREATE ||
+        navState.activeCreateWorkflow != null
+
+    BackHandler(enabled = shouldInterceptBack) {
+        handleTransition(
+            FrameForgeNavigationPolicy.resolveBackNavigation(
+                current = navState,
+                isVideoProcessing = isVideoProcessing,
+                isBatchRunningOrStopping = isBatchRunningOrStopping
+            )
         )
-    } else {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = {
-                        FrameForgeBrandHeader(
-                            showTagline = showSubtitle,
-                            isHeading = true
-                        )
-                    },
-                    navigationIcon = {
-                        FrameForgeBrandMark(
-                            modifier = Modifier.padding(start = 16.dp, end = 8.dp)
-                        )
-                    },
-                    actions = {
-                        IconButton(
-                            onClick = { showRecentCreations = true },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.History,
-                                contentDescription = "Recent creations",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        ThemeModeOrb(
-                            selectedMode = currentThemeMode,
-                            onSelectMode = { mode -> appearanceViewModel.setThemeMode(mode) }
-                        )
-                        IconButton(
-                            onClick = { showAbout = true },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Info,
-                                contentDescription = "About",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    FrameForgeBrandHeader(
+                        showTagline = showSubtitle,
+                        isHeading = true
                     )
-                )
-            },
-            bottomBar = {
-                FlowNavigationBar(
-                    selectedTab = selectedTab,
-                    onSelectTab = { handleTabClick(it) },
-                    reducedMotion = reducedMotion
-                )
-            },
-            containerColor = MaterialTheme.colorScheme.background
-        ) { paddingValues ->
-            Box(
-                modifier = Modifier.fillMaxSize()
-            ) {
-                when (selectedTab) {
-                    0 -> VideoScreenContent(
-                        viewModel = videoViewModel,
-                        paddingValues = paddingValues
+                },
+                navigationIcon = {
+                    FrameForgeBrandMark(
+                        modifier = Modifier.padding(start = 16.dp, end = 8.dp)
                     )
-                    1 -> if (isBatchActive) {
-                        BatchPhotoScreenContent(
-                            viewModel = batchPhotoViewModel,
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            applyNavState(
+                                FrameForgeNavigationPolicy.selectLibrarySection(
+                                    current = navState,
+                                    section = LibrarySection.RECENT_CREATIONS
+                                )
+                            )
+                        },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.History,
+                            contentDescription = "Recent creations",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    ThemeModeOrb(
+                        selectedMode = currentThemeMode,
+                        onSelectMode = { mode -> appearanceViewModel.setThemeMode(mode) }
+                    )
+                    IconButton(
+                        onClick = { showAbout = true },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = "About",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
+            )
+        },
+        bottomBar = {
+            FrameForgeNavigationBar(
+                selectedDestination = navState.destination,
+                onSelectDestination = { target ->
+                    handleTransition(
+                        FrameForgeNavigationPolicy.selectDestination(
+                            current = navState,
+                            target = target,
+                            isVideoProcessing = isVideoProcessing,
+                            isBatchRunningOrStopping = isBatchRunningOrStopping
+                        )
+                    )
+                }
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { paddingValues ->
+        Box(modifier = Modifier.fillMaxSize()) {
+            when (navState.destination) {
+                FrameForgeDestination.CREATE -> {
+                    when (navState.activeCreateWorkflow) {
+                        null -> FrameForgeCreateScreen(
                             paddingValues = paddingValues,
-                            onBack = { isBatchActive = false },
-                            onViewCreations = { showRecentCreations = true }
+                            onOpenPhoto = {
+                                handleTransition(
+                                    FrameForgeNavigationPolicy.openCreateWorkflow(
+                                        current = navState,
+                                        workflow = CreateWorkflow.PHOTO,
+                                        isVideoProcessing = isVideoProcessing,
+                                        isBatchRunningOrStopping = isBatchRunningOrStopping
+                                    )
+                                )
+                            },
+                            onOpenBatch = {
+                                handleTransition(
+                                    FrameForgeNavigationPolicy.openCreateWorkflow(
+                                        current = navState,
+                                        workflow = CreateWorkflow.BATCH,
+                                        isVideoProcessing = isVideoProcessing,
+                                        isBatchRunningOrStopping = isBatchRunningOrStopping
+                                    )
+                                )
+                            },
+                            onOpenVideo = {
+                                handleTransition(
+                                    FrameForgeNavigationPolicy.openCreateWorkflow(
+                                        current = navState,
+                                        workflow = CreateWorkflow.VIDEO,
+                                        isVideoProcessing = isVideoProcessing,
+                                        isBatchRunningOrStopping = isBatchRunningOrStopping
+                                    )
+                                )
+                            }
                         )
-                    } else {
-                        PhotoScreenContent(
+                        CreateWorkflow.PHOTO -> PhotoScreenContent(
                             viewModel = photoViewModel,
                             paddingValues = paddingValues,
                             onNavigateToBatch = { uris ->
@@ -214,140 +299,292 @@ fun StatusHdApp(
                                 if (policyResult.isValidForStart) {
                                     batchPhotoViewModel.initializeQueue(identifiers)
                                     isBatchActive = true
+                                    applyNavState(
+                                        navState.copy(
+                                            destination = FrameForgeDestination.CREATE,
+                                            activeCreateWorkflow = CreateWorkflow.BATCH
+                                        )
+                                    )
                                 } else {
                                     Toast.makeText(context, "Select 2 to 10 photos for a batch.", Toast.LENGTH_LONG).show()
                                 }
                             }
                         )
+                        CreateWorkflow.BATCH -> BatchPhotoScreenContent(
+                            viewModel = batchPhotoViewModel,
+                            paddingValues = paddingValues,
+                            onBack = {
+                                isBatchActive = false
+                                applyNavState(navState.copy(activeCreateWorkflow = CreateWorkflow.PHOTO))
+                            },
+                            onViewCreations = {
+                                applyNavState(
+                                    FrameForgeNavigationPolicy.selectLibrarySection(
+                                        current = navState,
+                                        section = LibrarySection.RECENT_CREATIONS
+                                    )
+                                )
+                            }
+                        )
+                        CreateWorkflow.VIDEO -> VideoScreenContent(
+                            viewModel = videoViewModel,
+                            paddingValues = paddingValues
+                        )
                     }
-                    2 -> SavedStatusScreenContent(
-                        viewModel = savedStatusViewModel,
-                        paddingValues = paddingValues,
-                        onNavigateToPhoto = { uri ->
-                            photoViewModel.selectPhoto(uri)
-                            selectedTab = 1
-                        },
-                        onNavigateToVideo = { uri, duration, w, h, bitrate ->
-                            videoViewModel.selectVideo(uri, duration, w, h, bitrate)
-                            selectedTab = 0
-                        }
-                    )
                 }
-            }
 
-            if (pendingNavigationTab != null) {
-                AlertDialog(
-                    onDismissRequest = { pendingNavigationTab = null },
-                    title = {
-                        Text(
-                            text = "Video preparation is active",
-                            fontWeight = FontWeight.Bold
+                FrameForgeDestination.LIBRARY -> FrameForgeLibraryScreen(
+                    selectedSection = navState.librarySection,
+                    onSelectSection = { section ->
+                        applyNavState(
+                            FrameForgeNavigationPolicy.selectLibrarySection(
+                                current = navState,
+                                section = section
+                            )
                         )
                     },
-                    text = {
-                        Text(
-                            text = "Leave this screen while FrameForge continues preparing the video?",
-                            modifier = Modifier.verticalScroll(rememberScrollState())
+                    paddingValues = paddingValues,
+                    savedStatusViewModel = savedStatusViewModel,
+                    onBackToCreate = {
+                        applyNavState(navState.copy(destination = FrameForgeDestination.CREATE))
+                    },
+                    onNavigateToPhoto = { uri ->
+                        photoViewModel.selectPhoto(uri)
+                        applyNavState(
+                            navState.copy(
+                                destination = FrameForgeDestination.CREATE,
+                                activeCreateWorkflow = CreateWorkflow.PHOTO
+                            )
                         )
                     },
-                    confirmButton = {
-                        Button(
-                            onClick = {
-                                val target = pendingNavigationTab ?: 0
-                                pendingNavigationTab = null
-                                selectedTab = target
-                            }
-                        ) {
-                            Text("Continue in background")
-                        }
-                    },
-                    dismissButton = {
-                        OutlinedButton(
-                            onClick = { pendingNavigationTab = null }
-                        ) {
-                            Text("Stay")
-                        }
-                    },
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            if (pendingBatchNavigationTab != null) {
-                AlertDialog(
-                    onDismissRequest = { pendingBatchNavigationTab = null },
-                    title = {
-                        Text(
-                            text = "Batch processing is active",
-                            fontWeight = FontWeight.Bold
+                    onNavigateToVideo = { uri, duration, w, h, bitrate ->
+                        videoViewModel.selectVideo(uri, duration, w, h, bitrate)
+                        applyNavState(
+                            navState.copy(
+                                destination = FrameForgeDestination.CREATE,
+                                activeCreateWorkflow = CreateWorkflow.VIDEO
+                            )
                         )
-                    },
-                    text = {
-                        Text(
-                            text = "Stop batch processing after current photo and leave?",
-                            modifier = Modifier.verticalScroll(rememberScrollState())
-                        )
-                    },
-                    confirmButton = {
-                        Button(
-                            onClick = {
-                                val target = pendingBatchNavigationTab ?: 0
-                                batchPhotoViewModel.stopAfterCurrent()
-                                if (batchSnapshot?.state == BatchState.Finished) {
-                                    pendingBatchNavigationTab = null
-                                    batchPhotoViewModel.reset()
-                                    isBatchActive = false
-                                    selectedTab = target
-                                }
-                            }
-                        ) {
-                            Text("Stop after current and leave")
-                        }
-                    },
-                    dismissButton = {
-                        OutlinedButton(
-                            onClick = { pendingBatchNavigationTab = null }
-                        ) {
-                            Text("Stay")
-                        }
-                    },
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            if (showAbout) {
-                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                ModalBottomSheet(
-                    onDismissRequest = { showAbout = false },
-                    sheetState = sheetState,
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Text(
-                            text = "About FrameForge",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Prepare. Create. Share.",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text("FrameForge prepares media locally on your device.")
-                        Text("Messaging platforms may apply additional compression.")
-                        Text("FrameForge is an independent project and is not affiliated with, endorsed by or sponsored by WhatsApp or Meta.")
-                        VinojanSignaturePlate()
                     }
+                )
+
+                FrameForgeDestination.TOOLS -> FrameForgeToolsScreen(
+                    paddingValues = paddingValues,
+                    availabilityContext = toolAvailabilityContext,
+                    onToolSelected = { tool, decision ->
+                        when (decision) {
+                            ToolRouteDecision.OpenExistingWorkflow -> when (tool) {
+                                FrameForgeTool.SMART_CROP -> applyNavState(
+                                    navState.copy(
+                                        destination = FrameForgeDestination.CREATE,
+                                        activeCreateWorkflow = CreateWorkflow.PHOTO
+                                    )
+                                )
+                                FrameForgeTool.VIDEO_TRIM -> applyNavState(
+                                    navState.copy(
+                                        destination = FrameForgeDestination.CREATE,
+                                        activeCreateWorkflow = CreateWorkflow.VIDEO
+                                    )
+                                )
+                                FrameForgeTool.SEQUENCE_DECK,
+                                FrameForgeTool.PRIVACY_SAFE_SHARE -> applyNavState(
+                                    FrameForgeNavigationPolicy.selectLibrarySection(
+                                        current = navState,
+                                        section = LibrarySection.RECENT_CREATIONS
+                                    )
+                                )
+                                FrameForgeTool.CAPTION_STUDIO -> Unit
+                            }
+                            ToolRouteDecision.RequirePhotoSelection -> {
+                                Toast.makeText(
+                                    context,
+                                    "Select and prepare a photo first to use Smart Crop.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                applyNavState(
+                                    navState.copy(
+                                        destination = FrameForgeDestination.CREATE,
+                                        activeCreateWorkflow = CreateWorkflow.PHOTO
+                                    )
+                                )
+                            }
+                            ToolRouteDecision.RequireVideoSelection -> {
+                                Toast.makeText(
+                                    context,
+                                    "Select a video first to use Video Trim.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                applyNavState(
+                                    navState.copy(
+                                        destination = FrameForgeDestination.CREATE,
+                                        activeCreateWorkflow = CreateWorkflow.VIDEO
+                                    )
+                                )
+                            }
+                            ToolRouteDecision.RequireRecentSelection -> {
+                                Toast.makeText(
+                                    context,
+                                    "Prepare a photo or video first to use this tool.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                applyNavState(
+                                    FrameForgeNavigationPolicy.selectLibrarySection(
+                                        current = navState,
+                                        section = LibrarySection.RECENT_CREATIONS
+                                    )
+                                )
+                            }
+                            ToolRouteDecision.Unavailable -> Unit
+                        }
+                    }
+                )
+            }
+        }
+
+        if (showPendingVideoDialog) {
+            AlertDialog(
+                onDismissRequest = {
+                    showPendingVideoDialog = false
+                    pendingVideoTargetDest = null
+                    pendingVideoTargetWorkflow = null
+                },
+                title = {
+                    Text(
+                        text = "Video preparation is active",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = "Leave this screen while FrameForge continues preparing the video?",
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val dest = pendingVideoTargetDest ?: FrameForgeDestination.CREATE
+                            val workflow = pendingVideoTargetWorkflow
+                            showPendingVideoDialog = false
+                            pendingVideoTargetDest = null
+                            pendingVideoTargetWorkflow = null
+                            applyNavState(
+                                navState.copy(
+                                    destination = dest,
+                                    activeCreateWorkflow = workflow
+                                )
+                            )
+                        }
+                    ) {
+                        Text("Continue in background")
+                    }
+                },
+                dismissButton = {
+                    OutlinedButton(
+                        onClick = {
+                            showPendingVideoDialog = false
+                            pendingVideoTargetDest = null
+                            pendingVideoTargetWorkflow = null
+                        }
+                    ) {
+                        Text("Stay")
+                    }
+                },
+                containerColor = MaterialTheme.colorScheme.surface,
+                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        if (showPendingBatchDialog) {
+            AlertDialog(
+                onDismissRequest = {
+                    showPendingBatchDialog = false
+                    pendingBatchTargetDest = null
+                    pendingBatchTargetWorkflow = null
+                },
+                title = {
+                    Text(
+                        text = "Batch processing is active",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = "Stop batch processing after current photo and leave?",
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            batchPhotoViewModel.stopAfterCurrent()
+                            if (batchSnapshot?.state == BatchState.Finished) {
+                                val dest = pendingBatchTargetDest ?: FrameForgeDestination.CREATE
+                                val workflow = pendingBatchTargetWorkflow
+                                showPendingBatchDialog = false
+                                pendingBatchTargetDest = null
+                                pendingBatchTargetWorkflow = null
+                                batchPhotoViewModel.reset()
+                                isBatchActive = false
+                                applyNavState(
+                                    navState.copy(
+                                        destination = dest,
+                                        activeCreateWorkflow = workflow
+                                    )
+                                )
+                            }
+                        }
+                    ) {
+                        Text("Stop after current and leave")
+                    }
+                },
+                dismissButton = {
+                    OutlinedButton(
+                        onClick = {
+                            showPendingBatchDialog = false
+                            pendingBatchTargetDest = null
+                            pendingBatchTargetWorkflow = null
+                        }
+                    ) {
+                        Text("Stay")
+                    }
+                },
+                containerColor = MaterialTheme.colorScheme.surface,
+                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                textContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        if (showAbout) {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = { showAbout = false },
+                sheetState = sheetState,
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text(
+                        text = "About FrameForge",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Prepare. Create. Share.",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text("FrameForge prepares media locally on your device.")
+                    Text("Messaging platforms may apply additional compression.")
+                    Text("FrameForge is an independent project and is not affiliated with, endorsed by or sponsored by WhatsApp or Meta.")
+                    VinojanSignaturePlate()
                 }
             }
         }

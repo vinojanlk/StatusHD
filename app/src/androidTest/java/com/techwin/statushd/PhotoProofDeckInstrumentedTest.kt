@@ -452,7 +452,7 @@ class PhotoProofDeckInstrumentedTest {
                     if ("Sharper photos, lighter files" in findAllComposeTexts(activity)) {
                         ready = true
                     } else {
-                        clickComposeNodeWithText(activity, "Photo")
+                        FrameForgeTestNavigation.openCreatePhoto(activity)
                     }
                 }
                 ready

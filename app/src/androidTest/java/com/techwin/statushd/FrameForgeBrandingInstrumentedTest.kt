@@ -175,18 +175,18 @@ class FrameForgeBrandingInstrumentedTest {
                 var ready = false
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
-                    ready = "FrameForge" in texts && "Video" in texts && "Photo" in texts && "Saved" in texts
+                    ready = "FrameForge" in texts && "Create" in texts && "Library" in texts && "Tools" in texts
                 }
                 ready
             }
 
-            // Verify 3 navigation tabs unchanged & functional
+            // Verify 3 navigation tabs & workflow routing
             scenario.onActivity { activity ->
                 val tabNodes = collectAllSemanticsNodes(activity).filter {
                     it.config.getOrNull(SemanticsProperties.Role) == Role.Tab
                 }
                 assertEquals(3, tabNodes.size)
-                assertTrue(clickComposeNodeWithText(activity, "Photo"))
+                assertTrue(FrameForgeTestNavigation.openCreatePhoto(activity))
             }
             waitUntil(5_000L) {
                 var ok = false
@@ -196,9 +196,7 @@ class FrameForgeBrandingInstrumentedTest {
                 ok
             }
 
-            scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
-            }
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
             waitUntil(5_000L) {
                 var ok = false
                 scenario.onActivity { activity ->
@@ -207,9 +205,7 @@ class FrameForgeBrandingInstrumentedTest {
                 ok
             }
 
-            scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Video"))
-            }
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             waitUntil(5_000L) {
                 var ok = false
                 scenario.onActivity { activity ->

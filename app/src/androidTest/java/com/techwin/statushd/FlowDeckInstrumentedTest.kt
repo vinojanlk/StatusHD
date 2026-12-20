@@ -137,6 +137,7 @@ class FlowDeckInstrumentedTest {
     fun test01_videoIdle_showsFlowDeckHeaderModeRailAndThreeTabs(): Unit = runBlocking<Unit> {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             waitUntil(10_000L) {
                 var ok = false
                 scenario.onActivity { activity ->
@@ -148,9 +149,9 @@ class FlowDeckInstrumentedTest {
                         "Choose your output" in texts &&
                         "Full HD Detail" in texts &&
                         "HD Longer" in texts &&
-                        "Video" in texts &&
-                        "Photo" in texts &&
-                        "Saved" in texts
+                        "Create" in texts &&
+                        "Library" in texts &&
+                        "Tools" in texts
                 }
                 ok
             }
@@ -206,29 +207,29 @@ class FlowDeckInstrumentedTest {
                 scenario.onActivity { activity ->
                     val tabNodes = collectTabNodes(activity)
                     tabsOk = tabNodes.size == 3 &&
-                        tabNodes.any { "Video" in nodeTexts(it) && it.config.getOrNull(SemanticsProperties.Selected) == true } &&
-                        tabNodes.any { "Photo" in nodeTexts(it) && it.config.getOrNull(SemanticsProperties.Selected) == false } &&
-                        tabNodes.any { "Saved" in nodeTexts(it) && it.config.getOrNull(SemanticsProperties.Selected) == false }
+                        tabNodes.any { "Create" in nodeTexts(it) && it.config.getOrNull(SemanticsProperties.Selected) == true } &&
+                        tabNodes.any { "Library" in nodeTexts(it) && it.config.getOrNull(SemanticsProperties.Selected) == false } &&
+                        tabNodes.any { "Tools" in nodeTexts(it) && it.config.getOrNull(SemanticsProperties.Selected) == false }
                 }
                 tabsOk
             }
 
-            clickTabAndWaitForText(scenario, "Photo", "Sharper photos, lighter files")
+            clickTabAndWaitForText(scenario, "Library", "Recent Creations")
             waitUntil(10_000L) {
                 var selected = false
                 scenario.onActivity { activity ->
                     val tabNodes = collectTabNodes(activity)
-                    selected = tabNodes.any { "Photo" in nodeTexts(it) && it.config.getOrNull(SemanticsProperties.Selected) == true }
+                    selected = tabNodes.any { "Library" in nodeTexts(it) && it.config.getOrNull(SemanticsProperties.Selected) == true }
                 }
                 selected
             }
 
-            clickTabAndWaitForText(scenario, "Saved", "Connect your status folder")
+            clickTabAndWaitForText(scenario, "Tools", "Smart Crop")
             waitUntil(10_000L) {
                 var selected = false
                 scenario.onActivity { activity ->
                     val tabNodes = collectTabNodes(activity)
-                    selected = tabNodes.any { "Saved" in nodeTexts(it) && it.config.getOrNull(SemanticsProperties.Selected) == true }
+                    selected = tabNodes.any { "Tools" in nodeTexts(it) && it.config.getOrNull(SemanticsProperties.Selected) == true }
                 }
                 selected
             }
@@ -241,14 +242,14 @@ class FlowDeckInstrumentedTest {
     fun test05_topBar_hidesSubtitleOnNarrowPortraitAndShowsAllControls(): Unit = runBlocking<Unit> {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             waitUntil(10_000L) {
                 var ok = false
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
                     val descs = findAllContentDescriptions(activity)
-                    ok = "StatusHD" in texts &&
-                        "Private media preparation" !in texts &&
-                        "Recent creations" in descs &&
+                    ok = "FrameForge" in texts &&
+                        "Prepare. Create. Share." !in texts &&
                         "Appearance: System default" in descs &&
                         "About" in descs
                 }
@@ -266,14 +267,14 @@ class FlowDeckInstrumentedTest {
             scenario.onActivity { activity ->
                 activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             }
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             waitUntil(10_000L) {
                 var ok = false
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
                     val descs = findAllContentDescriptions(activity)
-                    ok = "StatusHD" in texts &&
-                        "Private media preparation" in texts &&
-                        "Recent creations" in descs &&
+                    ok = "FrameForge" in texts &&
+                        "Prepare. Create. Share." in texts &&
                         "Appearance: System default" in descs &&
                         "About" in descs
                 }
@@ -289,6 +290,7 @@ class FlowDeckInstrumentedTest {
     fun test07_preparationScreens_hideRecentRibbonWhenNoCreationsExist(): Unit = runBlocking<Unit> {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             waitUntil(10_000L) {
                 var ok = false
                 scenario.onActivity { activity ->
@@ -375,6 +377,7 @@ class FlowDeckInstrumentedTest {
 
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             waitUntil(10_000L) {
                 var ok = false
                 scenario.onActivity { activity ->
@@ -475,6 +478,7 @@ class FlowDeckInstrumentedTest {
         val uri = fixtures.seedAsset("landscape_4000x3000.jpg")
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             scenario.onActivity { activity ->
                 ViewModelProvider(activity)[VideoViewModel::class.java].selectVideo(
                     uri = uri,
@@ -506,6 +510,7 @@ class FlowDeckInstrumentedTest {
         val uri = fixtures.seedAsset("landscape_4000x3000.jpg")
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             scenario.onActivity { activity ->
                 ViewModelProvider(activity)[VideoViewModel::class.java].selectVideo(
                     uri = uri,
@@ -762,7 +767,7 @@ class FlowDeckInstrumentedTest {
 
             if (vm.snapshot.value?.state == BatchState.Running) {
                 scenario.onActivity { activity ->
-                    clickComposeNodeWithText(activity, "Video")
+                    FrameForgeTestNavigation.openCreateVideo(activity)
                 }
 
                 waitUntil(5_000L) {
@@ -804,9 +809,9 @@ class FlowDeckInstrumentedTest {
     fun test18_savedConnected_showsCompactBarHeaderAndEmptyState(): Unit = runBlocking<Unit> {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
             lateinit var savedViewModel: SavedStatusViewModel
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 savedViewModel = ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply {
                     accessValidator = fakeValidator
                 }
@@ -848,9 +853,9 @@ class FlowDeckInstrumentedTest {
     fun test19_savedConnected_folderDetailsAndDisconnectFlows(): Unit = runBlocking<Unit> {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
             lateinit var savedViewModel: SavedStatusViewModel
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 savedViewModel = ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply {
                     accessValidator = fakeValidator
                 }
@@ -906,9 +911,9 @@ class FlowDeckInstrumentedTest {
     fun test20_savedExpired_showsBrokenLinkPortalAndReauthorizeAction(): Unit = runBlocking<Unit> {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
             lateinit var savedViewModel: SavedStatusViewModel
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 savedViewModel = ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply {
                     accessValidator = fakeValidator
                 }
@@ -938,6 +943,7 @@ class FlowDeckInstrumentedTest {
         setEmulatorNightMode("no")
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             waitUntilScreenTheme(scenario, expectDark = false)
             waitUntilQualityCardColors(
                 scenario = scenario,
@@ -960,6 +966,7 @@ class FlowDeckInstrumentedTest {
         setEmulatorNightMode("yes")
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             waitUntilScreenTheme(scenario, expectDark = true)
             waitUntilQualityCardColors(
                 scenario = scenario,
@@ -982,6 +989,7 @@ class FlowDeckInstrumentedTest {
         setFontScale("1.3")
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             waitUntil(10_000L) {
                 var valid = false
                 scenario.onActivity { activity ->
@@ -1033,6 +1041,7 @@ class FlowDeckInstrumentedTest {
             scenario.onActivity { activity ->
                 activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             }
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
 
             waitUntil(10_000L) {
                 var ok = false
@@ -1072,6 +1081,7 @@ class FlowDeckInstrumentedTest {
         val uri = fixtures.seedAsset("landscape_4000x3000.jpg")
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             waitUntil(10_000L) {
                 var ready = false
                 scenario.onActivity { activity -> ready = "Make every frame count" in findAllComposeTexts(activity) }
@@ -1110,6 +1120,7 @@ class FlowDeckInstrumentedTest {
     fun test26_aboutSheet_preservesCreatorCreditAndDisclaimerAbsentFromMainTabs(): Unit = runBlocking<Unit> {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             waitUntil(10_000L) {
                 var ready = false
                 scenario.onActivity { activity -> ready = "Make every frame count" in findAllComposeTexts(activity) }
@@ -1145,18 +1156,19 @@ class FlowDeckInstrumentedTest {
     fun test27_touchTargets_meetMinimum48dpAcrossFlowDeckControls(): Unit = runBlocking<Unit> {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             waitUntil(10_000L) {
                 var ok = false
                 scenario.onActivity { activity ->
                     val density = activity.resources.displayMetrics.density
                     val chooseVideo = findClickableNodeByText(activity, "Choose video")
                     val fullHd = findClickableNodeByText(activity, "Full HD Detail")
-                    val photoTab = findClickableNodeByText(activity, "Photo")
+                    val libraryTab = findClickableNodeByText(activity, "Library")
+                    val toolsTab = findClickableNodeByText(activity, "Tools")
                     val aboutBtn = findClickableNodeByContentDesc(activity, "About")
-                    val recentBtn = findClickableNodeByContentDesc(activity, "Recent creations")
                     val themeBtn = findClickableNodeByContentDesc(activity, "Appearance: System default")
 
-                    val nodes = listOfNotNull(chooseVideo, fullHd, photoTab, aboutBtn, recentBtn, themeBtn)
+                    val nodes = listOfNotNull(chooseVideo, fullHd, libraryTab, toolsTab, aboutBtn, themeBtn)
                     ok = nodes.size == 6 && nodes.all { node ->
                         (node.boundsInWindow.height / density) >= 47.5f &&
                             (node.boundsInWindow.width / density) >= 47.5f
@@ -1233,12 +1245,17 @@ class FlowDeckInstrumentedTest {
         tabLabel: String,
         expectedText: String
     ) {
+        when (tabLabel) {
+            "Video" -> FrameForgeTestNavigation.navigateToCreateVideo(scenario)
+            "Photo" -> FrameForgeTestNavigation.navigateToCreatePhoto(scenario)
+            "Saved" -> FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
+        }
         waitUntil(10_000L) {
             var done = false
             scenario.onActivity { activity ->
                 if (expectedText in findAllComposeTexts(activity)) {
                     done = true
-                } else {
+                } else if (tabLabel !in setOf("Video", "Photo", "Saved")) {
                     clickComposeNodeWithText(activity, tabLabel)
                 }
             }

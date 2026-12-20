@@ -217,12 +217,13 @@ class VideoPartSetInstrumentedTest {
                 mainScenario.onActivity { activity ->
                     val tabs = collectTabNodes(activity)
                     tabsOk = tabs.size == 3 &&
-                        tabs.any { "Video" in nodeTexts(it) } &&
-                        tabs.any { "Photo" in nodeTexts(it) } &&
-                        tabs.any { "Saved" in nodeTexts(it) }
+                        tabs.any { "Create" in nodeTexts(it) } &&
+                        tabs.any { "Library" in nodeTexts(it) } &&
+                        tabs.any { "Tools" in nodeTexts(it) }
                 }
                 tabsOk
             }
+            FrameForgeTestNavigation.navigateToCreateVideo(mainScenario)
 
             StoragePreflightTestHooks.availableStorageProviderFactory = {
                 com.techwin.statushd.storage.AvailableStorageProvider {
@@ -256,7 +257,7 @@ class VideoPartSetInstrumentedTest {
 
             if (mainVm.uiState.value.isProcessing) {
                 mainScenario.onActivity { activity ->
-                    assertTrue(clickComposeNodeWithText(activity, "Photo"))
+                    assertTrue(FrameForgeTestNavigation.openTools(activity))
                 }
                 waitUntil(5_000L) {
                     var dialogOrDone = false
@@ -652,6 +653,7 @@ class VideoPartSetInstrumentedTest {
         // Test configuration change (Activity recreate) preserves result without reprocessing
         val mainScenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(mainScenario)
             val sourceUri = createSyntheticVideoUri(durationSec = 3, suffix = "rot_src")
             StoragePreflightTestHooks.availableStorageProviderFactory = {
                 com.techwin.statushd.storage.AvailableStorageProvider {
@@ -680,7 +682,10 @@ class VideoPartSetInstrumentedTest {
 
             waitUntil(45_000L) {
                 mainVm.uiState.value.completedUris.forEach { trackedVideoUris.add(it) }
-                mainVm.videoPartSetState.value is VideoPartSetUiState.Ready
+                val outputsNow = mainVm.uiState.value.completedUris
+                mainVm.videoPartSetState.value is VideoPartSetUiState.Ready &&
+                    outputsNow.isNotEmpty() &&
+                    recentRepository.creations.first().size == 2 + outputsNow.size
             }
 
             val beforeWorkId = WorkManager.getInstance(context)
@@ -691,6 +696,7 @@ class VideoPartSetInstrumentedTest {
             val outputs = mainVm.uiState.value.completedUris
             assertTrue(outputs.isNotEmpty())
             val creationsBeforeRotate = recentRepository.creations.first()
+            assertEquals(2 + outputs.size, creationsBeforeRotate.size)
 
             mainScenario.recreate()
 
@@ -1086,6 +1092,8 @@ class VideoPartSetInstrumentedTest {
         val muxer = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         var trackIndex = -1
         var muxerStarted = false
+        var writtenFrames = 0L
+        val frameDurationUs = 1_000_000L / fps
         val bufferInfo = MediaCodec.BufferInfo()
         val paint = Paint().apply { isAntiAlias = true }
 
@@ -1107,6 +1115,8 @@ class VideoPartSetInstrumentedTest {
                         if (encoded != null && (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && bufferInfo.size > 0 && muxerStarted) {
                             encoded.position(bufferInfo.offset)
                             encoded.limit(bufferInfo.offset + bufferInfo.size)
+                            bufferInfo.presentationTimeUs = writtenFrames * frameDurationUs
+                            writtenFrames++
                             muxer.writeSampleData(trackIndex, encoded, bufferInfo)
                         }
                         codec.releaseOutputBuffer(outIndex, false)
@@ -1159,6 +1169,15 @@ class VideoPartSetInstrumentedTest {
         values.clear()
         values.put(MediaStore.Video.Media.IS_PENDING, 0)
         context.contentResolver.update(uri, values, null, null)
+
+        val verifier = android.media.MediaMetadataRetriever()
+        try {
+            verifier.setDataSource(context, uri)
+            val extractedMs = verifier.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            assertTrue("Synthetic MP4 must have positive duration (was $extractedMs ms)", extractedMs > 0L)
+        } finally {
+            try { verifier.release() } catch (_: Exception) {}
+        }
         return uri
     }
 

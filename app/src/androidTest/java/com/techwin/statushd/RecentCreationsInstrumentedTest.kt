@@ -90,13 +90,7 @@ class RecentCreationsInstrumentedTest {
         runBlocking {
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
-                waitUntil(10_000L) {
-                    var clicked = false
-                    scenario.onActivity { activity ->
-                        clicked = clickComposeNodeByContentDescription(activity, "Recent creations")
-                    }
-                    clicked
-                }
+                FrameForgeTestNavigation.navigateToLibraryRecent(scenario)
 
                 waitUntil(10_000L) {
                     var found = false
@@ -117,18 +111,18 @@ class RecentCreationsInstrumentedTest {
                     )
                 }
 
-                // Test Back navigation returns to main screen
-                var backClicked = false
+                // Navigate back to top-level Create screen (Library is a top-level destination)
+                var createClicked = false
                 scenario.onActivity { activity ->
-                    backClicked = clickComposeNodeByContentDescription(activity, "Back")
+                    createClicked = clickComposeNodeWithText(activity, "Create")
                 }
-                assertTrue(backClicked)
+                assertTrue(createClicked)
 
                 waitUntil(10_000L) {
                     var onMain = false
                     scenario.onActivity { activity ->
                         val texts = findAllComposeTexts(activity)
-                        onMain = "StatusHD" in texts
+                        onMain = "FrameForge" in texts && "Prepare. Create. Share." in texts
                     }
                     onMain
                 }
@@ -182,13 +176,7 @@ class RecentCreationsInstrumentedTest {
 
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
-                waitUntil(10_000L) {
-                    var clicked = false
-                    scenario.onActivity { activity ->
-                        clicked = clickComposeNodeByContentDescription(activity, "Recent creations")
-                    }
-                    clicked
-                }
+                FrameForgeTestNavigation.navigateToLibraryRecent(scenario)
 
                 waitUntil(10_000L) {
                     var found = false
@@ -262,13 +250,7 @@ class RecentCreationsInstrumentedTest {
 
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
-                waitUntil(10_000L) {
-                    var clicked = false
-                    scenario.onActivity { activity ->
-                        clicked = clickComposeNodeByContentDescription(activity, "Recent creations")
-                    }
-                    clicked
-                }
+                FrameForgeTestNavigation.navigateToLibraryRecent(scenario)
 
                 waitUntil(10_000L) {
                     var found = false
@@ -330,13 +312,7 @@ class RecentCreationsInstrumentedTest {
 
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
-                waitUntil(10_000L) {
-                    var clicked = false
-                    scenario.onActivity { activity ->
-                        clicked = clickComposeNodeByContentDescription(activity, "Recent creations")
-                    }
-                    clicked
-                }
+                FrameForgeTestNavigation.navigateToLibraryRecent(scenario)
 
                 waitUntil(10_000L) {
                     var found = false
@@ -421,13 +397,7 @@ class RecentCreationsInstrumentedTest {
 
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
-                waitUntil(10_000L) {
-                    var clicked = false
-                    scenario.onActivity { activity ->
-                        clicked = clickComposeNodeByContentDescription(activity, "Recent creations")
-                    }
-                    clicked
-                }
+                FrameForgeTestNavigation.navigateToLibraryRecent(scenario)
 
                 waitUntil(10_000L) {
                     var found = false
@@ -494,13 +464,7 @@ class RecentCreationsInstrumentedTest {
 
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
-                waitUntil(10_000L) {
-                    var clicked = false
-                    scenario.onActivity { activity ->
-                        clicked = clickComposeNodeByContentDescription(activity, "Recent creations")
-                    }
-                    clicked
-                }
+                FrameForgeTestNavigation.navigateToLibraryRecent(scenario)
 
                 waitUntil(10_000L) {
                     var found = false
@@ -1099,22 +1063,9 @@ class RecentCreationsInstrumentedTest {
         runBlocking {
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
-                waitUntil(10_000L) {
-                    var clicked = false
-                    scenario.onActivity { activity ->
-                        clicked = clickComposeNodeWithText(activity, "Video")
-                    }
-                    clicked
-                }
-                delay(300L)
+                FrameForgeTestNavigation.navigateToCreateVideo(scenario)
 
-                waitUntil(10_000L) {
-                    var clicked = false
-                    scenario.onActivity { activity ->
-                        clicked = clickComposeNodeByContentDescription(activity, "Recent creations")
-                    }
-                    clicked
-                }
+                FrameForgeTestNavigation.navigateToLibraryRecent(scenario)
                 waitUntil(10_000L) {
                     var found = false
                     scenario.onActivity { activity ->
@@ -1123,14 +1074,12 @@ class RecentCreationsInstrumentedTest {
                     found
                 }
 
-                scenario.onActivity { activity ->
-                    clickComposeNodeByContentDescription(activity, "Back")
-                }
+                FrameForgeTestNavigation.navigateToCreateVideo(scenario)
                 waitUntil(10_000L) {
                     var onVideo = false
                     scenario.onActivity { activity ->
                         val texts = findAllComposeTexts(activity)
-                        onVideo = "Select Video" in texts || "Custom Duration" in texts || "StatusHD" in texts
+                        onVideo = "Choose video" in texts || "Select Video" in texts || "Custom Duration" in texts || "FrameForge" in texts
                     }
                     onVideo
                 }
@@ -1145,22 +1094,9 @@ class RecentCreationsInstrumentedTest {
         runBlocking {
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
-                waitUntil(10_000L) {
-                    var clicked = false
-                    scenario.onActivity { activity ->
-                        clicked = clickComposeNodeWithText(activity, "Photo")
-                    }
-                    clicked
-                }
-                delay(300L)
+                FrameForgeTestNavigation.navigateToCreatePhoto(scenario)
 
-                waitUntil(10_000L) {
-                    var clicked = false
-                    scenario.onActivity { activity ->
-                        clicked = clickComposeNodeByContentDescription(activity, "Recent creations")
-                    }
-                    clicked
-                }
+                FrameForgeTestNavigation.navigateToLibraryRecent(scenario)
                 waitUntil(10_000L) {
                     var found = false
                     scenario.onActivity { activity ->
@@ -1169,14 +1105,12 @@ class RecentCreationsInstrumentedTest {
                     found
                 }
 
-                scenario.onActivity { activity ->
-                    clickComposeNodeByContentDescription(activity, "Back")
-                }
+                FrameForgeTestNavigation.navigateToCreatePhoto(scenario)
                 waitUntil(10_000L) {
                     var onPhoto = false
                     scenario.onActivity { activity ->
                         val texts = findAllComposeTexts(activity)
-                        onPhoto = "Select Photo" in texts || "StatusHD" in texts
+                        onPhoto = "Choose photo" in texts || "Select Photo" in texts || "FrameForge" in texts
                     }
                     onPhoto
                 }
@@ -1375,13 +1309,7 @@ class RecentCreationsInstrumentedTest {
             repository.record(item)
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
-                waitUntil(10_000L) {
-                    var clicked = false
-                    scenario.onActivity { activity ->
-                        clicked = clickComposeNodeByContentDescription(activity, "Recent creations")
-                    }
-                    clicked
-                }
+                FrameForgeTestNavigation.navigateToLibraryRecent(scenario)
                 waitUntil(10_000L) {
                     var found = false
                     scenario.onActivity { activity ->

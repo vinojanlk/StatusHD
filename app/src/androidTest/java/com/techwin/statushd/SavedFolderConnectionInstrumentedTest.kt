@@ -95,9 +95,7 @@ class SavedFolderConnectionInstrumentedTest {
     fun test01_firstUse_showsConnectFolderCard_withAccurateCopyAndNoOversizedPath(): Unit = runBlocking {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
-            scenario.onActivity { activity ->
-                assertTrue("Expected Saved tab to be clickable", clickComposeNodeWithText(activity, "Saved"))
-            }
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
 
             waitUntil(10_000L) {
                 var ready = false
@@ -126,9 +124,7 @@ class SavedFolderConnectionInstrumentedTest {
     fun test02_chooseFolderButton_isClickable(): Unit = runBlocking {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
-            scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
-            }
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
 
             waitUntil(10_000L) {
                 var hasButton = false
@@ -155,9 +151,7 @@ class SavedFolderConnectionInstrumentedTest {
     fun test03_cancelPicker_retainsFirstUseScreenWithoutError(): Unit = runBlocking {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
-            scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
-            }
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
 
             waitUntil(10_000L) {
                 var ready = false
@@ -182,9 +176,9 @@ class SavedFolderConnectionInstrumentedTest {
     fun test04_selectValidFolder_persistsUri_andTransitionsToConnectedState(): Unit = runBlocking {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
             lateinit var savedViewModel: SavedStatusViewModel
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 savedViewModel = ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply { accessValidator = fakeValidator }
             }
 
@@ -220,9 +214,9 @@ class SavedFolderConnectionInstrumentedTest {
     fun test05_connectedState_showsCompactConnectionRow(): Unit = runBlocking {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
             lateinit var savedViewModel: SavedStatusViewModel
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 savedViewModel = ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply { accessValidator = fakeValidator }
             }
 
@@ -264,9 +258,9 @@ class SavedFolderConnectionInstrumentedTest {
     fun test06_folderDetailsDialog_displaysProviderSafeNameAndCount(): Unit = runBlocking {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
             lateinit var savedViewModel: SavedStatusViewModel
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 savedViewModel = ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply { accessValidator = fakeValidator }
             }
 
@@ -333,9 +327,9 @@ class SavedFolderConnectionInstrumentedTest {
     fun test07_folderDetailsDialog_hidesRawContentUriAndPackageNames(): Unit = runBlocking {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
             lateinit var savedViewModel: SavedStatusViewModel
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 savedViewModel = ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply { accessValidator = fakeValidator }
             }
 
@@ -395,9 +389,9 @@ class SavedFolderConnectionInstrumentedTest {
     fun test08_overflowMenu_hasChangeFolderDetailsAndDisconnect(): Unit = runBlocking {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
             lateinit var savedViewModel: SavedStatusViewModel
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 savedViewModel = ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply { accessValidator = fakeValidator }
             }
 
@@ -437,9 +431,9 @@ class SavedFolderConnectionInstrumentedTest {
     fun test09_disconnectFolder_showsConfirmationDialog(): Unit = runBlocking {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
             lateinit var savedViewModel: SavedStatusViewModel
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 savedViewModel = ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply { accessValidator = fakeValidator }
             }
 
@@ -492,9 +486,9 @@ class SavedFolderConnectionInstrumentedTest {
     fun test10_cancelDisconnect_leavesConnectedStateIntact(): Unit = runBlocking {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
             lateinit var savedViewModel: SavedStatusViewModel
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 savedViewModel = ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply { accessValidator = fakeValidator }
             }
 
@@ -558,9 +552,9 @@ class SavedFolderConnectionInstrumentedTest {
     fun test11_confirmDisconnect_releasesPermissionAndClearsStateWithoutDeletingFiles(): Unit = runBlocking {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
             lateinit var savedViewModel: SavedStatusViewModel
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 savedViewModel = ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply { accessValidator = fakeValidator }
             }
 
@@ -625,9 +619,9 @@ class SavedFolderConnectionInstrumentedTest {
     fun test12_emptyValidFolder_showsEmptyStateWithRefreshAndChangeFolder(): Unit = runBlocking {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
             lateinit var savedViewModel: SavedStatusViewModel
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 savedViewModel = ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply { accessValidator = fakeValidator }
             }
 
@@ -658,9 +652,9 @@ class SavedFolderConnectionInstrumentedTest {
     fun test13_permissionLost_showsFolderAccessExpiredState(): Unit = runBlocking {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
             lateinit var savedViewModel: SavedStatusViewModel
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 savedViewModel = ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply { accessValidator = fakeValidator }
             }
 
@@ -696,9 +690,9 @@ class SavedFolderConnectionInstrumentedTest {
     fun test14_destinationActivationAndForegroundReturn_triggerRefreshWithoutOverlap(): Unit = runBlocking {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
             lateinit var savedViewModel: SavedStatusViewModel
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 savedViewModel = ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply { accessValidator = fakeValidator }
             }
 
@@ -741,7 +735,7 @@ class SavedFolderConnectionInstrumentedTest {
             waitUntil(10_000L) {
                 var ready = false
                 scenario.onActivity { activity ->
-                    clickComposeNodeWithText(activity, "Photo")
+                    FrameForgeTestNavigation.openCreatePhoto(activity)
                     val texts = findAllComposeTexts(activity)
                     ready = "Choose photo" in texts && "Choose multiple photos" in texts
                 }
@@ -769,7 +763,7 @@ class SavedFolderConnectionInstrumentedTest {
             waitUntil(10_000L) {
                 var ready = false
                 scenario.onActivity { activity ->
-                    clickComposeNodeWithText(activity, "Video")
+                    FrameForgeTestNavigation.openCreateVideo(activity)
                     ready = "Choose video" in findAllComposeTexts(activity)
                 }
                 ready
