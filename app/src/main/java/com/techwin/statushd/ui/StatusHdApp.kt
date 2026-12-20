@@ -824,6 +824,12 @@ fun StatusHdApp(
                                 translationY = (16.dp * (1f - anim5)).toPx()
                             }
                         ) {
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                alpha = anim5
+                                translationY = (16.dp * (1f - anim5)).toPx()
+                            }
+                        ) {
                             val coroutineScope = rememberCoroutineScope()
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 VinojanSignaturePlate()
@@ -844,6 +850,7 @@ fun StatusHdApp(
                                     Text("Replay onboarding guides")
                                 }
                             }
+                        }
                         }
                     }
                 }
