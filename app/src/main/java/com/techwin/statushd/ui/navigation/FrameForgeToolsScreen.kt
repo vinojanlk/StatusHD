@@ -46,7 +46,7 @@ fun FrameForgeToolsScreen(
 ) {
     val mediaCraftTools = listOf(
         Triple(FrameForgeTool.SMART_CROP, "Smart Crop", "Adjust photo framing"),
-        Triple(FrameForgeTool.VIDEO_TRIM, "Video Maker", "Trim, add audio & export"),
+        Triple(FrameForgeTool.VIDEO_TRIM, "Video Maker", "Add custom audio, mute & speed (0.5x–2x)"),
         Triple(FrameForgeTool.SEQUENCE_DECK, "Sequence Deck", "Order, caption & post step-by-step")
     )
     val safetyTools = listOf(
