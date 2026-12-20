@@ -582,6 +582,7 @@ class PixelLaundryInstrumentedTest {
 
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             lateinit var videoViewModel: VideoViewModel
             scenario.onActivity { activity ->
                 videoViewModel = ViewModelProvider(activity)[VideoViewModel::class.java]
@@ -646,7 +647,7 @@ class PixelLaundryInstrumentedTest {
             val isStillProcessing = videoViewModel.uiState.value.isProcessing
             if (isStillProcessing) {
                 scenario.onActivity { activity ->
-                    assertTrue(clickComposeNodeWithText(activity, "Photo"))
+                    assertTrue(FrameForgeTestNavigation.openTools(activity))
                 }
 
                 waitUntil(10_000L) {
@@ -662,11 +663,11 @@ class PixelLaundryInstrumentedTest {
                 }
 
                 waitUntil(10_000L) {
-                    var onPhoto = false
+                    var onTools = false
                     scenario.onActivity { activity ->
-                        onPhoto = "Choose photo" in findAllComposeTexts(activity)
+                        onTools = "Smart Crop" in findAllComposeTexts(activity)
                     }
-                    onPhoto
+                    onTools
                 }
 
                 // Work was not cancelled by Continue in background
@@ -675,10 +676,8 @@ class PixelLaundryInstrumentedTest {
                     .get()
                 assertTrue(duringBgInfos.first().state != WorkInfo.State.CANCELLED)
 
-                // Return to Video tab
-                scenario.onActivity { activity ->
-                    assertTrue(clickComposeNodeWithText(activity, "Video"))
-                }
+                // Return to Video workflow
+                FrameForgeTestNavigation.navigateToCreateVideo(scenario)
 
                 waitUntil(10_000L) {
                     var onVideo = false

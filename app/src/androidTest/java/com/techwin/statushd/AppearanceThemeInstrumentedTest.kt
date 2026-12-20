@@ -294,6 +294,7 @@ class AppearanceThemeInstrumentedTest {
         setEmulatorNightMode("no")
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             // Light mode check
             waitUntilScreenTheme(scenario, expectDark = false)
             waitUntilQualityCardColors(
@@ -434,6 +435,7 @@ class AppearanceThemeInstrumentedTest {
         try {
             selectThemeModeViaOrbMenu(scenario, AppThemeMode.LIGHT)
 
+            FrameForgeTestNavigation.navigateToCreatePhoto(scenario)
             clickTabAndWaitForText(scenario, "Photo", "Prepare multiple photos")
 
             val resultIntent = Intent().apply {
@@ -485,6 +487,7 @@ class AppearanceThemeInstrumentedTest {
 
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             scenario.onActivity { activity ->
                 ViewModelProvider(activity)[VideoViewModel::class.java].selectVideo(
                     uri = photoUri,
@@ -500,10 +503,10 @@ class AppearanceThemeInstrumentedTest {
                 val targetMode = if (expectDark) AppThemeMode.DARK else AppThemeMode.LIGHT
                 selectThemeModeViaOrbMenu(scenario, targetMode)
 
-                clickTabAndWaitForText(scenario, "Video", "Prepare video")
+                FrameForgeTestNavigation.navigateToCreateVideo(scenario)
                 waitUntilPersistentBarTheme(scenario, buttonLabel = "Prepare video", expectDark = expectDark)
 
-                clickTabAndWaitForText(scenario, "Photo", "Prepare photo")
+                FrameForgeTestNavigation.navigateToCreatePhoto(scenario)
                 waitUntilPersistentBarTheme(scenario, buttonLabel = "Prepare photo", expectDark = expectDark)
             }
         } finally {
@@ -598,7 +601,12 @@ class AppearanceThemeInstrumentedTest {
                 if (expectedText in texts) {
                     done = true
                 } else {
-                    clickComposeNodeWithText(activity, tabLabel)
+                    when (tabLabel) {
+                        "Video" -> FrameForgeTestNavigation.openCreateVideo(activity)
+                        "Photo" -> FrameForgeTestNavigation.openCreatePhoto(activity)
+                        "Saved" -> FrameForgeTestNavigation.openLibrarySaved(activity)
+                        else -> clickComposeNodeWithText(activity, tabLabel)
+                    }
                 }
             }
             done

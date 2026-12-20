@@ -1129,27 +1129,8 @@ class RecentMultiSelectShareTest {
     fun test08_activeVideoAndBatchNavigationProtectionUnchanged(): Unit = runBlocking {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
-            waitUntil(10_000L) {
-                var clicked = false
-                scenario.onActivity { activity ->
-                    val videoTab = findNodeByText(activity, "Video")
-                    if (videoTab != null) {
-                        clicked = videoTab.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true
-                    }
-                }
-                clicked
-            }
-
-            waitUntil(10_000L) {
-                var clicked = false
-                scenario.onActivity { activity ->
-                    val btn = findNodeByContentDescription(activity, "Recent creations")
-                    if (btn != null) {
-                        clicked = btn.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true
-                    }
-                }
-                clicked
-            }
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
+            FrameForgeTestNavigation.navigateToLibraryRecent(scenario)
 
             waitUntil(10_000L) {
                 var found = false
@@ -1159,35 +1140,20 @@ class RecentMultiSelectShareTest {
                 found
             }
 
-            scenario.onActivity { activity ->
-                findNodeByContentDescription(activity, "Back")!!
-                    .config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
-            }
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
 
             waitUntil(10_000L) {
                 var onVideo = false
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
-                    onVideo = "Select Video" in texts || "Custom Duration" in texts || "StatusHD" in texts
+                    onVideo = "Choose video" in texts || "Select Video" in texts || "Custom Duration" in texts || "FrameForge" in texts
                 }
                 onVideo
             }
 
-            // Switch to Photo tab, open Recent creations, return to Photo tab
-            scenario.onActivity { activity ->
-                findNodeByText(activity, "Photo")
-                    ?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
-            }
-            waitUntil(10_000L) {
-                var clicked = false
-                scenario.onActivity { activity ->
-                    val btn = findNodeByContentDescription(activity, "Recent creations")
-                    if (btn != null) {
-                        clicked = btn.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true
-                    }
-                }
-                clicked
-            }
+            // Switch to Photo workflow, open Library Recent Creations, return to Photo workflow
+            FrameForgeTestNavigation.navigateToCreatePhoto(scenario)
+            FrameForgeTestNavigation.navigateToLibraryRecent(scenario)
             waitUntil(10_000L) {
                 var found = false
                 scenario.onActivity { activity ->
@@ -1195,15 +1161,12 @@ class RecentMultiSelectShareTest {
                 }
                 found
             }
-            scenario.onActivity { activity ->
-                findNodeByContentDescription(activity, "Back")!!
-                    .config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
-            }
+            FrameForgeTestNavigation.navigateToCreatePhoto(scenario)
             waitUntil(10_000L) {
                 var onPhoto = false
                 scenario.onActivity { activity ->
                     val texts = findAllComposeTexts(activity)
-                    onPhoto = "Select Photo" in texts || "StatusHD" in texts
+                    onPhoto = "Choose photo" in texts || "Select Photo" in texts || "FrameForge" in texts
                 }
                 onPhoto
             }

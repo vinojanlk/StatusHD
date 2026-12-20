@@ -79,7 +79,7 @@ class BatchPhotoRotationInstrumentedTest {
             }
 
             scenario.onActivity { activity ->
-                assertTrue("Expected Photo tab to be clickable", clickComposeNodeWithText(activity, "Photo"))
+                assertTrue("Expected Photo workflow to be clickable", FrameForgeTestNavigation.openCreatePhoto(activity))
             }
 
             waitUntil(timeoutMs = 10_000L) {

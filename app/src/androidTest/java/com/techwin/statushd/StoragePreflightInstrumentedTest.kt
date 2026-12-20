@@ -116,7 +116,7 @@ class StoragePreflightInstrumentedTest {
             lateinit var photoViewModel: PhotoViewModel
             scenario.onActivity { activity ->
                 photoViewModel = ViewModelProvider(activity)[PhotoViewModel::class.java]
-                clickComposeNodeWithText(activity, "Photo")
+                FrameForgeTestNavigation.openCreatePhoto(activity)
             }
 
             waitUntil(10_000L) {
@@ -174,7 +174,7 @@ class StoragePreflightInstrumentedTest {
             lateinit var photoViewModel: PhotoViewModel
             scenario.onActivity { activity ->
                 photoViewModel = ViewModelProvider(activity)[PhotoViewModel::class.java]
-                clickComposeNodeWithText(activity, "Photo")
+                FrameForgeTestNavigation.openCreatePhoto(activity)
             }
 
             waitUntil(10_000L) {
@@ -252,17 +252,7 @@ class StoragePreflightInstrumentedTest {
 
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
-            waitUntil(10_000L) {
-                var ready = false
-                scenario.onActivity { activity ->
-                    ready = "Photo" in findAllComposeTexts(activity)
-                }
-                ready
-            }
-
-            scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Photo"))
-            }
+            FrameForgeTestNavigation.navigateToCreatePhoto(scenario)
 
             waitUntil(10_000L) {
                 var ready = false
@@ -370,6 +360,7 @@ class StoragePreflightInstrumentedTest {
 
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             lateinit var videoViewModel: VideoViewModel
             val dummyVideoUri = Uri.parse("content://media/external/video/media/999999")
             scenario.onActivity { activity ->
@@ -442,10 +433,10 @@ class StoragePreflightInstrumentedTest {
 
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreatePhoto(scenario)
             lateinit var photoViewModel: PhotoViewModel
             scenario.onActivity { activity ->
                 photoViewModel = ViewModelProvider(activity)[PhotoViewModel::class.java]
-                clickComposeNodeWithText(activity, "Photo")
             }
 
             waitUntil(10_000L) {
@@ -526,6 +517,7 @@ class StoragePreflightInstrumentedTest {
 
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             lateinit var videoViewModel: VideoViewModel
             val dummyVideoUri = Uri.parse("content://media/external/video/media/999998")
             scenario.onActivity { activity ->
@@ -585,6 +577,7 @@ class StoragePreflightInstrumentedTest {
 
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             lateinit var videoViewModel: VideoViewModel
             scenario.onActivity { activity ->
                 videoViewModel = ViewModelProvider(activity)[VideoViewModel::class.java]
@@ -659,6 +652,7 @@ class StoragePreflightInstrumentedTest {
 
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             lateinit var videoViewModel: VideoViewModel
             scenario.onActivity { activity ->
                 videoViewModel = ViewModelProvider(activity)[VideoViewModel::class.java]
@@ -710,6 +704,7 @@ class StoragePreflightInstrumentedTest {
 
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             lateinit var videoViewModel: VideoViewModel
             val dummyVideoUri = Uri.parse("content://media/external/video/media/999995")
             scenario.onActivity { activity ->
@@ -777,6 +772,7 @@ class StoragePreflightInstrumentedTest {
 
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
             lateinit var videoViewModel: VideoViewModel
             scenario.onActivity { activity ->
                 videoViewModel = ViewModelProvider(activity)[VideoViewModel::class.java]
@@ -812,7 +808,7 @@ class StoragePreflightInstrumentedTest {
             val isStillProcessing = videoViewModel.uiState.value.isProcessing
             if (isStillProcessing) {
                 scenario.onActivity { activity ->
-                    clickComposeNodeWithText(activity, "Photo")
+                    FrameForgeTestNavigation.openTools(activity)
                 }
 
                 // Dialog appears
@@ -843,10 +839,10 @@ class StoragePreflightInstrumentedTest {
                     stillOnVideo
                 }
 
-                // Attempt bottom-navigation to Photo again and choose Continue in background if still processing
+                // Attempt bottom-navigation to Tools again and choose Continue in background if still processing
                 if (videoViewModel.uiState.value.isProcessing) {
                     scenario.onActivity { activity ->
-                        clickComposeNodeWithText(activity, "Photo")
+                        FrameForgeTestNavigation.openTools(activity)
                     }
 
                     waitUntil(10_000L) {
@@ -862,28 +858,26 @@ class StoragePreflightInstrumentedTest {
                     }
                 } else {
                     scenario.onActivity { activity ->
-                        clickComposeNodeWithText(activity, "Photo")
+                        FrameForgeTestNavigation.openTools(activity)
                     }
                 }
             } else {
                 scenario.onActivity { activity ->
-                    clickComposeNodeWithText(activity, "Photo")
+                    FrameForgeTestNavigation.openTools(activity)
                 }
             }
 
-            // Navigates to Photo tab while WorkManager continues
+            // Navigates to Tools tab while WorkManager continues
             waitUntil(10_006L) {
-                var onPhotoTab = false
+                var onToolsTab = false
                 scenario.onActivity { activity ->
-                    onPhotoTab = "Choose photo" in findAllComposeTexts(activity)
+                    onToolsTab = "Smart Crop" in findAllComposeTexts(activity)
                 }
-                onPhotoTab
+                onToolsTab
             }
 
-            // Navigate back to Video tab
-            scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Video"))
-            }
+            // Navigate back to Video workflow
+            FrameForgeTestNavigation.navigateToCreateVideo(scenario)
 
             // Verify returning to Video reflects current state without crashing
             waitUntil(10_007L) {

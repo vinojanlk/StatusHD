@@ -256,8 +256,8 @@ class SavedStatusExportInstrumentedTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             lateinit var viewModel: SavedStatusViewModel
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 viewModel = androidx.lifecycle.ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply {
                     accessValidator = FakeExportFolderAccessValidator()
                     savedRepository = repository
@@ -346,8 +346,8 @@ class SavedStatusExportInstrumentedTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             lateinit var viewModel: SavedStatusViewModel
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 viewModel = androidx.lifecycle.ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply {
                     accessValidator = FakeExportFolderAccessValidator()
                     savedRepository = repository
@@ -416,8 +416,8 @@ class SavedStatusExportInstrumentedTest {
         val firstScenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             lateinit var viewModel: SavedStatusViewModel
+            FrameForgeTestNavigation.navigateToLibrarySaved(firstScenario)
             firstScenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 viewModel = androidx.lifecycle.ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply {
                     accessValidator = FakeExportFolderAccessValidator()
                     savedRepository = repository
@@ -477,8 +477,8 @@ class SavedStatusExportInstrumentedTest {
         val restartedScenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             lateinit var restartedVm: SavedStatusViewModel
+            FrameForgeTestNavigation.navigateToLibrarySaved(restartedScenario)
             restartedScenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 restartedVm = androidx.lifecycle.ViewModelProvider(activity)[SavedStatusViewModel::class.java]
             }
 
@@ -549,8 +549,8 @@ class SavedStatusExportInstrumentedTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             lateinit var viewModel: SavedStatusViewModel
+            FrameForgeTestNavigation.navigateToLibrarySaved(scenario)
             scenario.onActivity { activity ->
-                assertTrue(clickComposeNodeWithText(activity, "Saved"))
                 viewModel = androidx.lifecycle.ViewModelProvider(activity)[SavedStatusViewModel::class.java].apply {
                     accessValidator = FakeExportFolderAccessValidator()
                     savedRepository = slowRepository
