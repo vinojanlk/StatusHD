@@ -2,6 +2,7 @@ package com.techwin.statushd.ui.navigation
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,11 +17,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,11 +29,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.techwin.statushd.ui.theme.studioTokens
 
 @Composable
 fun FrameForgeToolsScreen(
@@ -42,6 +44,15 @@ fun FrameForgeToolsScreen(
     onToolSelected: (FrameForgeTool, ToolRouteDecision) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val mediaCraftTools = listOf(
+        Triple(FrameForgeTool.SMART_CROP, "Smart Crop", "Adjust photo framing"),
+        Triple(FrameForgeTool.VIDEO_TRIM, "Video Maker", "Trim, add audio & export"),
+        Triple(FrameForgeTool.SEQUENCE_DECK, "Sequence Deck", "Order, caption & post step-by-step")
+    )
+    val safetyTools = listOf(
+        Triple(FrameForgeTool.PRIVACY_SAFE_SHARE, "Privacy-Safe Share", "Share a metadata-stripped copy")
+    )
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -52,7 +63,7 @@ fun FrameForgeToolsScreen(
                 end = 20.dp,
                 bottom = paddingValues.calculateBottomPadding() + 24.dp
             ),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
@@ -68,29 +79,55 @@ fun FrameForgeToolsScreen(
             )
         }
 
-        val tools = listOf(
-            Triple(FrameForgeTool.SMART_CROP, "Smart Crop", "Adjust photo framing"),
-            Triple(FrameForgeTool.VIDEO_TRIM, "Video Maker", "Trim, add audio & export"),
-            Triple(FrameForgeTool.SEQUENCE_DECK, "Sequence Deck", "Order, caption & post step-by-step"),
-            Triple(FrameForgeTool.PRIVACY_SAFE_SHARE, "Privacy-Safe Share", "Share a metadata-conscious copy")
-        )
-
-        tools.forEach { (tool, title, subtitle) ->
-            val decision = FrameForgeNavigationPolicy.resolveToolRoute(tool, availabilityContext)
-            val icon = when (tool) {
-                FrameForgeTool.SMART_CROP -> Icons.Filled.Crop
-                FrameForgeTool.VIDEO_TRIM -> Icons.Filled.ContentCut
-                FrameForgeTool.SEQUENCE_DECK -> Icons.Filled.ViewCarousel
-                FrameForgeTool.PRIVACY_SAFE_SHARE -> Icons.Filled.Security
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ToolsSectionLabel(text = "MEDIA CRAFT")
+            mediaCraftTools.forEach { (tool, title, subtitle) ->
+                val decision = FrameForgeNavigationPolicy.resolveToolRoute(tool, availabilityContext)
+                val icon = when (tool) {
+                    FrameForgeTool.SMART_CROP -> Icons.Filled.Crop
+                    FrameForgeTool.VIDEO_TRIM -> Icons.Filled.ContentCut
+                    FrameForgeTool.SEQUENCE_DECK -> Icons.Filled.ViewCarousel
+                    FrameForgeTool.PRIVACY_SAFE_SHARE -> Icons.Filled.Security
+                }
+                ToolCard(
+                    title = title,
+                    subtitle = subtitle,
+                    icon = icon,
+                    iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    onClick = { onToolSelected(tool, decision) }
+                )
             }
-            ToolCard(
-                title = title,
-                subtitle = subtitle,
-                icon = icon,
-                onClick = { onToolSelected(tool, decision) }
-            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ToolsSectionLabel(text = "STORAGE & SAFETY")
+            safetyTools.forEach { (tool, title, subtitle) ->
+                val decision = FrameForgeNavigationPolicy.resolveToolRoute(tool, availabilityContext)
+                ToolCard(
+                    title = title,
+                    subtitle = subtitle,
+                    icon = Icons.Filled.Security,
+                    iconContainerColor = MaterialTheme.studioTokens.privacyContainer,
+                    iconTint = MaterialTheme.studioTokens.privacyAccent,
+                    onClick = { onToolSelected(tool, decision) }
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun ToolsSectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .padding(start = 4.dp)
+            .semantics { heading() }
+    )
 }
 
 @Composable
@@ -98,36 +135,35 @@ private fun ToolCard(
     title: String,
     subtitle: String,
     icon: ImageVector,
+    iconContainerColor: Color,
+    iconTint: Color,
     onClick: () -> Unit
 ) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.studioTokens.hairlineBorder),
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 80.dp)
+            .heightIn(min = 78.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = RoundedCornerShape(16.dp),
+                color = iconContainerColor,
                 modifier = Modifier.size(48.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        tint = iconTint,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -135,7 +171,7 @@ private fun ToolCard(
             Spacer(modifier = Modifier.width(16.dp))
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = title,
@@ -150,9 +186,9 @@ private fun ToolCard(
                 )
             }
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = "Open $title",
-                tint = MaterialTheme.colorScheme.primary
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

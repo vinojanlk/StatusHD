@@ -2,8 +2,13 @@ package com.techwin.statushd.ui.saved
 
 import android.content.ClipData
 import android.content.Intent
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
 import android.net.Uri
 import android.text.format.Formatter
+import android.util.Log
+import android.view.Surface
+import android.view.TextureView
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,6 +23,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,16 +40,22 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BrokenImage
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -51,6 +64,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -71,9 +85,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -86,6 +103,7 @@ import com.techwin.statushd.feature.status.StatusMediaType
 import com.techwin.statushd.ui.components.ErrorCard
 import com.techwin.statushd.ui.components.FlowDeckMotion
 import com.techwin.statushd.ui.components.StatusPrimaryButton
+import com.techwin.statushd.ui.components.TonalBadge
 import com.techwin.statushd.ui.components.rememberFlowDeckReducedMotion
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -462,116 +480,379 @@ fun StatusDetailDialog(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(
-                modifier = Modifier
-                    .padding(24.dp)
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(240.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color.Black),
-                    contentAlignment = Alignment.Center
-                ) {
-                    var previewFailed by remember(item.uri) { mutableStateOf(false) }
-
-                    AsyncImage(
-                        model = item.uri,
-                        contentDescription = "Preview",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit,
-                        onError = { previewFailed = true },
-                        onSuccess = { previewFailed = false }
-                    )
-                    if (previewFailed && item.mediaType == StatusMediaType.PHOTO) {
-                        Icon(
-                            imageVector = Icons.Default.BrokenImage,
-                            contentDescription = "Preview unavailable",
-                            tint = Color.White.copy(alpha = 0.7f),
-                            modifier = Modifier.size(56.dp)
-                        )
-                    }
-                    if (item.mediaType == StatusMediaType.VIDEO) {
-                        Icon(
-                            imageVector = Icons.Default.PlayCircle,
-                            contentDescription = "Play",
-                            tint = Color.White.copy(alpha = 0.8f),
-                            modifier = Modifier.size(64.dp)
-                        )
-                    }
-                }
-
+            Box(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier
+                        .padding(24.dp)
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Text(
-                        text = if (item.mediaType == StatusMediaType.PHOTO) "Photo Status" else "Video Status",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text("Type: ${item.mimeType}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (item.width > 0 && item.height > 0) {
-                        Text("Dimensions: ${item.width} × ${item.height}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (item.durationMs > 0) {
-                        Text("Duration: ${item.durationMs / 1000} seconds", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text("File size: ${Formatter.formatShortFileSize(context, item.size)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                    Spacer(modifier = Modifier.height(8.dp))
 
-                savedMessage?.let { msg ->
-                    Text(
-                        text = msg,
-                        color = if (isSaveError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center
-                    )
-                }
+                    if (item.mediaType == StatusMediaType.VIDEO) {
+                        StatusInlineVideoPlayer(
+                            item = item,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(240.dp)
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(240.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color.Black),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            var previewFailed by remember(item.uri) { mutableStateOf(false) }
 
-                if (isSaving) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CircularProgressIndicator(modifier = Modifier.size(48.dp), color = MaterialTheme.colorScheme.primary)
-                        Text("Saving to Gallery", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
-                    }
-                } else {
-                    if (savedUri != null) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(18.dp)) {
-                                    Text("Back to saved media")
-                                }
-                                StatusPrimaryButton(text = "Share", icon = Icons.Default.Share, onClick = onShare, modifier = Modifier.weight(1f))
+                            AsyncImage(
+                                model = item.uri,
+                                contentDescription = "Preview",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Fit,
+                                onError = { previewFailed = true },
+                                onSuccess = { previewFailed = false }
+                            )
+                            if (previewFailed) {
+                                Icon(
+                                    imageVector = Icons.Default.BrokenImage,
+                                    contentDescription = "Preview unavailable",
+                                    tint = Color.White.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(56.dp)
+                                )
                             }
+                        }
+                    }
+
+                    // Compact pill/chip row (format, resolution, duration, size)
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TonalBadge(text = if (item.mediaType == StatusMediaType.PHOTO) "Photo" else "Video")
+                        if (item.width > 0 && item.height > 0) {
+                            TonalBadge(
+                                text = "${item.width} × ${item.height}",
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (item.durationMs > 0) {
+                            TonalBadge(
+                                text = "${item.durationMs / 1000}s",
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                        TonalBadge(
+                            text = Formatter.formatShortFileSize(context, item.size),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    savedMessage?.let { msg ->
+                        Text(
+                            text = msg,
+                            color = if (isSaveError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    if (isSaving) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(48.dp), color = MaterialTheme.colorScheme.primary)
+                            Text("Saving to Gallery", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
                         }
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            StatusPrimaryButton(
-                                text = "Save to Gallery",
-                                icon = Icons.Default.Download,
-                                onClick = onSave
-                            )
-                            OutlinedButton(
-                                onClick = onOptimize,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(56.dp),
-                                shape = RoundedCornerShape(18.dp)
+                        if (savedUri != null) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text("Optimize with StatusHD", style = MaterialTheme.typography.titleMedium)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = onDismiss,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(52.dp),
+                                        shape = RoundedCornerShape(16.dp)
+                                    ) {
+                                        Text("Done")
+                                    }
+                                    Button(
+                                        onClick = onShare,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(52.dp),
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    ) {
+                                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Share", fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
                             }
-                            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                                Text("Close", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Button(
+                                    onClick = onSave,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(52.dp),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                ) {
+                                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Save to Gallery", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                }
+
+                                OutlinedButton(
+                                    onClick = onOptimize,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(52.dp),
+                                    shape = RoundedCornerShape(16.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Optimize with StatusHD", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
                     }
+                }
+
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp)
+                        .size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close dialog",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusInlineVideoPlayer(
+    item: StatusMediaItem,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var isPlaying by remember { mutableStateOf(false) }
+    var isPrepared by remember { mutableStateOf(false) }
+    var isPlaybackError by remember { mutableStateOf(false) }
+    var activeSurface by remember { mutableStateOf<Surface?>(null) }
+    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+
+    DisposableEffect(item.uri) {
+        val player = MediaPlayer()
+        try {
+            player.setDataSource(context, item.uri)
+            player.isLooping = true
+            player.setOnPreparedListener { mp ->
+                isPrepared = true
+                activeSurface?.let { surface ->
+                    try { mp.setSurface(surface) } catch (_: Exception) {}
+                }
+            }
+            player.setOnErrorListener { _, what, extra ->
+                Log.e("StatusDetailDialog", "MediaPlayer error: what=$what extra=$extra")
+                isPlaying = false
+                isPrepared = false
+                isPlaybackError = true
+                true
+            }
+            player.prepareAsync()
+            mediaPlayer = player
+        } catch (e: Exception) {
+            Log.e("StatusDetailDialog", "MediaPlayer setup failed", e)
+            isPrepared = false
+            isPlaying = false
+            isPlaybackError = true
+            try { player.release() } catch (_: Exception) {}
+        }
+
+        onDispose {
+            try {
+                player.setSurface(null)
+                player.stop()
+            } catch (_: Exception) {}
+            try {
+                player.release()
+            } catch (_: Exception) {}
+            activeSurface?.release()
+            activeSurface = null
+            mediaPlayer = null
+            isPrepared = false
+            isPlaying = false
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                try {
+                    if (mediaPlayer?.isPlaying == true) {
+                        mediaPlayer?.pause()
+                    }
+                } catch (_: Exception) {}
+                isPlaying = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val togglePlayPause: () -> Unit = {
+        val player = mediaPlayer
+        if (player != null && isPrepared && !isPlaybackError) {
+            try {
+                if (player.isPlaying) {
+                    player.pause()
+                    isPlaying = false
+                } else {
+                    player.start()
+                    isPlaying = true
+                }
+            } catch (e: Exception) {
+                Log.e("StatusDetailDialog", "Failed to toggle play/pause", e)
+                isPlaying = false
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(240.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.Black)
+            .clickable(onClick = togglePlayPause)
+            .semantics {
+                contentDescription = if (isPlaying) "Pause video" else "Play video"
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        if (!isPlaybackError) {
+            AndroidView(
+                factory = { ctx ->
+                    TextureView(ctx).apply {
+                        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                                activeSurface?.release()
+                                val surface = Surface(st)
+                                activeSurface = surface
+                                try {
+                                    mediaPlayer?.setSurface(surface)
+                                } catch (_: Exception) {}
+                            }
+
+                            override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
+
+                            override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                                try {
+                                    mediaPlayer?.setSurface(null)
+                                } catch (_: Exception) {}
+                                activeSurface?.release()
+                                activeSurface = null
+                                return true
+                            }
+
+                            override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        if (!isPlaying) {
+            var thumbnailFailed by remember(item.uri) { mutableStateOf(false) }
+            AsyncImage(
+                model = item.uri,
+                contentDescription = "Preview",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
+                onError = { thumbnailFailed = true },
+                onSuccess = { thumbnailFailed = false }
+            )
+
+            if (thumbnailFailed || isPlaybackError) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.BrokenImage,
+                        contentDescription = "Preview unavailable",
+                        tint = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.size(56.dp)
+                    )
+                    Text(
+                        text = "Video preview unavailable",
+                        color = Color.White.copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+
+        if (!isPlaybackError) {
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.55f),
+                contentColor = Color.White,
+                modifier = Modifier.size(64.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayCircle,
+                        contentDescription = if (isPlaying) "Pause video" else "Play video",
+                        tint = Color.White.copy(alpha = 0.9f),
+                        modifier = Modifier.size(48.dp)
+                    )
                 }
             }
         }

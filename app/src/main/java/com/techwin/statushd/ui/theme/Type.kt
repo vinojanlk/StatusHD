@@ -62,5 +62,19 @@ val Typography = Typography(
         fontSize = 12.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.5.sp
+    ),
+    labelSmall = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.4.sp,
+        fontFeatureSettings = "tnum"
     )
 )
+
+/**
+ * Returns a copy of this [TextStyle] using tabular lining numerals (`tnum`) so
+ * dimensions, file sizes, durations, and timestamps align cleanly.
+ */
+fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")

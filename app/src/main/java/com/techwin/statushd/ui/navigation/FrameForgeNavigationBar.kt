@@ -7,6 +7,8 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -21,6 +23,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.techwin.statushd.ui.theme.studioTokens
 
 @Composable
 fun FrameForgeNavigationBar(
@@ -28,11 +32,16 @@ fun FrameForgeNavigationBar(
     onSelectDestination: (FrameForgeDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    NavigationBar(
-        modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface
-    ) {
+    Column(modifier = modifier) {
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = MaterialTheme.studioTokens.hairlineBorder
+        )
+        NavigationBar(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            tonalElevation = 0.dp
+        ) {
         FrameForgeDestination.entries.forEach { destination ->
             val selected = destination == selectedDestination
             val icon = when (destination) {
@@ -73,6 +82,7 @@ fun FrameForgeNavigationBar(
                     contentDescription = destination.contentDescription
                 }
             )
+        }
         }
     }
 }

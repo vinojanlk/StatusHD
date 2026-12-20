@@ -217,21 +217,7 @@
     <string name="video_trim_end_handle_cd">Trim end time: %1$s</string>
     <string name="video_trim_selected_duration_cd">Selected video duration: %1$s</string>
     <string name="tool_guidance_smart_crop">Choose a photo to adjust its framing.</string>
-    <string name="tool_guidance_caption_studio">Choose a photo to add a caption.</string>
     <string name="tool_guidance_video_trim">Choose a video to trim, add audio, and export.</string>
     <string name="tool_guidance_sequence_deck">Select prepared photos or videos to build a sequence.</string>
     <string name="tool_guidance_privacy_safe_share">Choose a prepared photo or video to create a privacy-safe sharing copy.</string>
-    <string name="photo_caption_studio_title">Photo Caption Studio</string>
-    <string name="photo_caption_open_button">Add caption</string>
-    <string name="photo_caption_preview_note">Preview only. Sharing and saving captioned copies will be available in a future update.</string>
-    <string name="photo_caption_text_label">Caption text</string>
-    <string name="photo_caption_style_label">Style</string>
-    <string name="photo_caption_position_label">Position</string>
-    <string name="photo_caption_size_label">Text size</string>
-    <string name="photo_caption_background_label">Background</string>
-    <string name="photo_caption_reset">Reset formatting</string>
-    <string name="photo_caption_discard_title">Discard caption changes?</string>
-    <string name="photo_caption_discard_message">Your caption draft will be discarded.</string>
-    <string name="photo_caption_discard_confirm">Discard</string>
-    <string name="photo_caption_keep_editing">Keep editing</string>
 </resources>

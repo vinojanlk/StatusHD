@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
@@ -821,7 +824,33 @@ fun StatusHdApp(
                                 translationY = (16.dp * (1f - anim5)).toPx()
                             }
                         ) {
-                            VinojanSignaturePlate()
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                alpha = anim5
+                                translationY = (16.dp * (1f - anim5)).toPx()
+                            }
+                        ) {
+                            val coroutineScope = rememberCoroutineScope()
+                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                VinojanSignaturePlate()
+                                OutlinedButton(
+                                    onClick = {
+                                        val guideRepo = com.techwin.statushd.feature.guide.FrameForgeGuideRepository.getInstance(context)
+                                        coroutineScope.launch {
+                                            guideRepo.resetAllGuides()
+                                            Toast.makeText(context, "Onboarding guides reset. Re-open features to view tips.", Toast.LENGTH_SHORT).show()
+                                        }
+                                        showAbout = false
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp),
+                                    shape = RoundedCornerShape(16.dp)
+                                ) {
+                                    Text("Replay onboarding guides")
+                                }
+                            }
+                        }
                         }
                     }
                 }
@@ -872,7 +901,7 @@ private fun ToolGuidanceBanner(
             }
             IconButton(
                 onClick = onCancel,
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
