@@ -96,14 +96,6 @@ class FrameForgeNavigationPolicyTest {
     }
 
     @Test
-    fun captionStudioIsUnavailableWhenNotIntegrated() {
-        assertEquals(
-            ToolRouteDecision.Unavailable,
-            FrameForgeNavigationPolicy.resolveToolRoute(FrameForgeTool.CAPTION_STUDIO, ToolAvailabilityContext(isCaptionStudioIntegrated = false))
-        )
-    }
-
-    @Test
     fun sequenceDeckAndPrivacySafeShareRequirePreparedRecentOutputs() {
         assertEquals(
             ToolRouteDecision.RequireRecentSelection,

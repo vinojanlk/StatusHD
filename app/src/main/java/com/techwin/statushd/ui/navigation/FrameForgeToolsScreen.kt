@@ -70,9 +70,8 @@ fun FrameForgeToolsScreen(
 
         val tools = listOf(
             Triple(FrameForgeTool.SMART_CROP, "Smart Crop", "Adjust photo framing"),
-            Triple(FrameForgeTool.CAPTION_STUDIO, "Caption Studio", "Add styled text overlays"),
-            Triple(FrameForgeTool.VIDEO_TRIM, "Video Trim", "Choose a video interval"),
-            Triple(FrameForgeTool.SEQUENCE_DECK, "Sequence Deck", "Arrange a sharing story"),
+            Triple(FrameForgeTool.VIDEO_TRIM, "Video Maker", "Trim, add audio & export"),
+            Triple(FrameForgeTool.SEQUENCE_DECK, "Sequence Deck", "Order, caption & post step-by-step"),
             Triple(FrameForgeTool.PRIVACY_SAFE_SHARE, "Privacy-Safe Share", "Share a metadata-conscious copy")
         )
 
@@ -80,7 +79,6 @@ fun FrameForgeToolsScreen(
             val decision = FrameForgeNavigationPolicy.resolveToolRoute(tool, availabilityContext)
             val icon = when (tool) {
                 FrameForgeTool.SMART_CROP -> Icons.Filled.Crop
-                FrameForgeTool.CAPTION_STUDIO -> Icons.Filled.Title
                 FrameForgeTool.VIDEO_TRIM -> Icons.Filled.ContentCut
                 FrameForgeTool.SEQUENCE_DECK -> Icons.Filled.ViewCarousel
                 FrameForgeTool.PRIVACY_SAFE_SHARE -> Icons.Filled.Security
