@@ -29,7 +29,10 @@ fun FrameForgeLibraryScreen(
     onBackToCreate: () -> Unit,
     onNavigateToPhoto: (Uri) -> Unit,
     onNavigateToVideo: (Uri, Long, Int, Int, Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pendingToolRequest: PendingToolRequest? = null,
+    onClearPendingToolRequest: () -> Unit = {},
+    onCancelPendingToolRequest: () -> Unit = {}
 ) {
     Column(
         modifier = modifier.fillMaxSize()
@@ -60,7 +63,10 @@ fun FrameForgeLibraryScreen(
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (selectedSection) {
                 LibrarySection.RECENT_CREATIONS -> RecentCreationsScreen(
-                    onBack = onBackToCreate
+                    onBack = onBackToCreate,
+                    pendingToolRequest = pendingToolRequest,
+                    onClearPendingToolRequest = onClearPendingToolRequest,
+                    onCancelPendingToolRequest = onCancelPendingToolRequest
                 )
                 LibrarySection.SAVED_STATUSES -> SavedStatusScreenContent(
                     viewModel = savedStatusViewModel,

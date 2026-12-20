@@ -103,6 +103,8 @@ fun PhotoScreenContent(
     viewModel: PhotoViewModel,
     paddingValues: PaddingValues,
     onNavigateToBatch: (List<Uri>) -> Unit,
+    onPhotoSelectedForTool: () -> Unit = {},
+    onPickerCanceled: () -> Unit = {},
     privacySafeShareViewModel: PrivacySafeShareViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -119,9 +121,12 @@ fun PhotoScreenContent(
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
-        uri?.let {
-            viewModel.selectPhoto(it)
+        if (uri != null) {
+            viewModel.selectPhoto(uri)
             viewModel.setMode(idlePreferredMode)
+            onPhotoSelectedForTool()
+        } else {
+            onPickerCanceled()
         }
     }
 

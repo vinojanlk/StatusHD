@@ -8,9 +8,11 @@ import com.techwin.statushd.ui.navigation.FrameForgeTool
 import com.techwin.statushd.ui.navigation.LibrarySection
 import com.techwin.statushd.ui.navigation.NavigationTransitionResult
 import com.techwin.statushd.ui.navigation.ToolAvailabilityContext
+import com.techwin.statushd.ui.navigation.ToolRequestPhase
 import com.techwin.statushd.ui.navigation.ToolRouteDecision
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -184,5 +186,54 @@ class FrameForgeNavigationPolicyTest {
         val fieldTypes = FrameForgeNavigationState::class.java.declaredFields.map { it.type.name }
         assertFalse(fieldTypes.any { it.contains("Uri") || it.contains("Bitmap") || it.contains("Context") || it.contains("Activity") })
         assertTrue(fieldTypes.isNotEmpty())
+    }
+
+    @Test
+    fun startToolRequestAndToolRequestTransitionsWork() {
+        val initial = FrameForgeNavigationState(destination = FrameForgeDestination.TOOLS)
+        val result = FrameForgeNavigationPolicy.startToolRequest(
+            current = initial,
+            tool = FrameForgeTool.SMART_CROP,
+            decision = ToolRouteDecision.RequirePhotoSelection
+        )
+        assertTrue(result is NavigationTransitionResult.Updated)
+        val state = (result as NavigationTransitionResult.Updated).state
+        assertEquals(FrameForgeDestination.CREATE, state.destination)
+        assertEquals(CreateWorkflow.PHOTO, state.activeCreateWorkflow)
+        assertNotNull(state.pendingToolRequest)
+        assertEquals(FrameForgeTool.SMART_CROP, state.pendingToolRequest?.tool)
+        assertEquals(FrameForgeDestination.TOOLS, state.pendingToolRequest?.origin)
+        assertEquals(ToolRequestPhase.AWAITING_SELECTION, state.pendingToolRequest?.phase)
+
+        // On media selected
+        val selectedState = FrameForgeNavigationPolicy.onMediaSelectedForTool(state)
+        assertEquals(ToolRequestPhase.READY_TO_OPEN, selectedState.pendingToolRequest?.phase)
+
+        // Clear tool request
+        val clearedState = FrameForgeNavigationPolicy.clearPendingToolRequest(selectedState)
+        assertNull(clearedState.pendingToolRequest)
+
+        // Cancel tool request
+        val canceledState = FrameForgeNavigationPolicy.onMediaSelectionCanceled(state)
+        assertEquals(FrameForgeDestination.TOOLS, canceledState.destination)
+        assertNull(canceledState.activeCreateWorkflow)
+        assertNull(canceledState.pendingToolRequest)
+    }
+
+    @Test
+    fun resolveBackNavigationWithPendingToolRequestCancelsToOrigin() {
+        val initial = FrameForgeNavigationState(destination = FrameForgeDestination.TOOLS)
+        val result = FrameForgeNavigationPolicy.startToolRequest(
+            current = initial,
+            tool = FrameForgeTool.VIDEO_TRIM,
+            decision = ToolRouteDecision.RequireVideoSelection
+        )
+        val state = (result as NavigationTransitionResult.Updated).state
+        val backResult = FrameForgeNavigationPolicy.resolveBackNavigation(state, false, false)
+        assertTrue(backResult is NavigationTransitionResult.Updated)
+        val backState = (backResult as NavigationTransitionResult.Updated).state
+        assertEquals(FrameForgeDestination.TOOLS, backState.destination)
+        assertNull(backState.activeCreateWorkflow)
+        assertNull(backState.pendingToolRequest)
     }
 }

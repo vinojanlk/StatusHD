@@ -129,6 +129,9 @@ import java.util.Locale
 fun RecentCreationsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    pendingToolRequest: com.techwin.statushd.ui.navigation.PendingToolRequest? = null,
+    onClearPendingToolRequest: () -> Unit = {},
+    onCancelPendingToolRequest: () -> Unit = {},
     viewModel: RecentCreationsViewModel = viewModel(),
     privacySafeShareViewModel: PrivacySafeShareViewModel = viewModel(),
     sequenceDeckViewModel: com.techwin.statushd.feature.sequence.SequenceDeckViewModel = viewModel()
@@ -147,6 +150,12 @@ fun RecentCreationsScreen(
     val reducedMotion = rememberFlowDeckReducedMotion()
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    LaunchedEffect(pendingToolRequest) {
+        if (pendingToolRequest != null && pendingToolRequest.phase == com.techwin.statushd.ui.navigation.ToolRequestPhase.AWAITING_SELECTION) {
+            selectionMode = true
+        }
+    }
+
     if (showSequenceDeck) {
         // Controlled side effect: reconcile the Deck against Recent Creations only when
         // their availability fingerprint genuinely changes, never during composition.
@@ -164,6 +173,9 @@ fun RecentCreationsScreen(
     BackHandler(enabled = selectionMode) {
         selectionMode = false
         selectedIds = emptySet()
+        if (pendingToolRequest != null) {
+            onCancelPendingToolRequest()
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -217,6 +229,9 @@ fun RecentCreationsScreen(
                                 onClick = {
                                     selectionMode = false
                                     selectedIds = emptySet()
+                                    if (pendingToolRequest != null) {
+                                        onCancelPendingToolRequest()
+                                    }
                                 },
                                 modifier = Modifier.size(48.dp)
                             ) {
@@ -251,6 +266,9 @@ fun RecentCreationsScreen(
                                     sequenceDeckViewModel.clear()
                                     sequenceDeckViewModel.initialize(selectedItems)
                                     showSequenceDeck = true
+                                    if (pendingToolRequest != null) {
+                                        onClearPendingToolRequest()
+                                    }
                                 },
                                 enabled = selectedIds.isNotEmpty() && selectedIds.size <= 20 && !isPreparingShare,
                                 modifier = Modifier.size(48.dp)
@@ -519,7 +537,12 @@ fun RecentCreationsScreen(
                                     outputIdentifier = creation.outputUri,
                                     mediaType = mediaType,
                                     outputMode = creation.outputMode
-                                )?.let { privacySafeShareViewModel.openPrompt(it) }
+                                )?.let {
+                                    privacySafeShareViewModel.openPrompt(it)
+                                    if (pendingToolRequest != null) {
+                                        onClearPendingToolRequest()
+                                    }
+                                }
                             },
                             onRemove = { viewModel.removeFromHistory(creation.id) },
                             reducedMotion = reducedMotion

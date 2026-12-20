@@ -126,11 +126,73 @@ object FrameForgeNavigationPolicy {
         }
     }
 
+    fun startToolRequest(
+        current: FrameForgeNavigationState,
+        tool: FrameForgeTool,
+        decision: ToolRouteDecision
+    ): NavigationTransitionResult {
+        return when (decision) {
+            ToolRouteDecision.OpenExistingWorkflow -> {
+                NavigationTransitionResult.Updated(current)
+            }
+            ToolRouteDecision.RequirePhotoSelection -> {
+                val newState = current.copy(
+                    destination = FrameForgeDestination.CREATE,
+                    activeCreateWorkflow = CreateWorkflow.PHOTO,
+                    pendingToolRequest = PendingToolRequest(tool, current.destination, ToolRequestPhase.AWAITING_SELECTION)
+                )
+                NavigationTransitionResult.Updated(newState)
+            }
+            ToolRouteDecision.RequireVideoSelection -> {
+                val newState = current.copy(
+                    destination = FrameForgeDestination.CREATE,
+                    activeCreateWorkflow = CreateWorkflow.VIDEO,
+                    pendingToolRequest = PendingToolRequest(tool, current.destination, ToolRequestPhase.AWAITING_SELECTION)
+                )
+                NavigationTransitionResult.Updated(newState)
+            }
+            ToolRouteDecision.RequireRecentSelection -> {
+                val newState = current.copy(
+                    destination = FrameForgeDestination.LIBRARY,
+                    librarySection = LibrarySection.RECENT_CREATIONS,
+                    pendingToolRequest = PendingToolRequest(tool, current.destination, ToolRequestPhase.AWAITING_SELECTION)
+                )
+                NavigationTransitionResult.Updated(newState)
+            }
+            ToolRouteDecision.Unavailable -> NavigationTransitionResult.Updated(current)
+        }
+    }
+
+    fun onMediaSelectionCanceled(current: FrameForgeNavigationState): FrameForgeNavigationState {
+        val pending = current.pendingToolRequest ?: return current
+        return current.copy(
+            destination = pending.origin,
+            activeCreateWorkflow = null,
+            pendingToolRequest = null
+        )
+    }
+
+    fun onMediaSelectedForTool(current: FrameForgeNavigationState): FrameForgeNavigationState {
+        val pending = current.pendingToolRequest ?: return current
+        return current.copy(
+            pendingToolRequest = pending.copy(phase = ToolRequestPhase.READY_TO_OPEN)
+        )
+    }
+
+    fun clearPendingToolRequest(current: FrameForgeNavigationState): FrameForgeNavigationState {
+        return current.copy(pendingToolRequest = null)
+    }
+
     fun resolveBackNavigation(
         current: FrameForgeNavigationState,
         isVideoProcessing: Boolean,
         isBatchRunningOrStopping: Boolean
     ): NavigationTransitionResult {
+        if (current.pendingToolRequest != null && current.pendingToolRequest.phase == ToolRequestPhase.AWAITING_SELECTION) {
+            return NavigationTransitionResult.Updated(
+                onMediaSelectionCanceled(current)
+            )
+        }
         if (current.destination == FrameForgeDestination.CREATE && current.activeCreateWorkflow != null) {
             if (current.activeCreateWorkflow == CreateWorkflow.VIDEO && isVideoProcessing) {
                 return NavigationTransitionResult.ConfirmActiveVideo(

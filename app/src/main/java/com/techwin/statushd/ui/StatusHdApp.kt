@@ -5,13 +5,16 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.AlertDialog
@@ -23,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -35,12 +39,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import com.techwin.statushd.R
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.techwin.statushd.BatchPhotoSelectionPolicy
@@ -67,7 +78,9 @@ import com.techwin.statushd.ui.navigation.FrameForgeTool
 import com.techwin.statushd.ui.navigation.FrameForgeToolsScreen
 import com.techwin.statushd.ui.navigation.LibrarySection
 import com.techwin.statushd.ui.navigation.NavigationTransitionResult
+import com.techwin.statushd.ui.navigation.PendingToolRequest
 import com.techwin.statushd.ui.navigation.ToolAvailabilityContext
+import com.techwin.statushd.ui.navigation.ToolRequestPhase
 import com.techwin.statushd.ui.navigation.ToolRouteDecision
 import com.techwin.statushd.ui.photo.BatchPhotoScreenContent
 import com.techwin.statushd.ui.photo.PhotoScreenContent
@@ -98,16 +111,20 @@ fun StatusHdApp(
     var pendingBatchTargetWorkflow by remember { mutableStateOf<CreateWorkflow?>(null) }
     var showPendingBatchDialog by remember { mutableStateOf(false) }
 
+    var pendingToolRequest by rememberSaveable { mutableStateOf<PendingToolRequest?>(null) }
+
     val navState = FrameForgeNavigationState(
         destination = FrameForgeDestination.entries[destinationOrdinal.coerceIn(0, FrameForgeDestination.entries.lastIndex)],
         activeCreateWorkflow = activeWorkflowOrdinal.takeIf { it in CreateWorkflow.entries.indices }?.let { CreateWorkflow.entries[it] },
-        librarySection = LibrarySection.entries[librarySectionOrdinal.coerceIn(0, LibrarySection.entries.lastIndex)]
+        librarySection = LibrarySection.entries[librarySectionOrdinal.coerceIn(0, LibrarySection.entries.lastIndex)],
+        pendingToolRequest = pendingToolRequest
     )
 
     fun applyNavState(updated: FrameForgeNavigationState) {
         destinationOrdinal = updated.destination.ordinal
         activeWorkflowOrdinal = updated.activeCreateWorkflow?.ordinal ?: -1
         librarySectionOrdinal = updated.librarySection.ordinal
+        pendingToolRequest = updated.pendingToolRequest
     }
 
     val context = LocalContext.current
@@ -134,6 +151,26 @@ fun StatusHdApp(
 
     LaunchedEffect(Unit) {
         recentCreationsViewModel.reconcileAvailability()
+    }
+
+    LaunchedEffect(navState.pendingToolRequest, photoUiState) {
+        val request = navState.pendingToolRequest ?: return@LaunchedEffect
+        if (request.tool == FrameForgeTool.SMART_CROP) {
+            if (photoUiState is PhotoUiState.Saved) {
+                photoViewModel.openSmartCrop()
+                applyNavState(FrameForgeNavigationPolicy.clearPendingToolRequest(navState))
+            }
+        }
+    }
+
+    LaunchedEffect(navState.pendingToolRequest, videoUiState.selectedVideoUri, videoUiState.durationMs) {
+        val request = navState.pendingToolRequest ?: return@LaunchedEffect
+        if (request.tool == FrameForgeTool.VIDEO_TRIM && request.phase == ToolRequestPhase.READY_TO_OPEN) {
+            if (videoUiState.selectedVideoUri != null && videoUiState.durationMs > 0L) {
+                videoViewModel.openTrimStudio()
+                applyNavState(FrameForgeNavigationPolicy.clearPendingToolRequest(navState))
+            }
+        }
     }
 
     LaunchedEffect(batchSnapshot?.state, showPendingBatchDialog) {
@@ -237,6 +274,30 @@ fun StatusHdApp(
         containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
         Box(modifier = Modifier.fillMaxSize()) {
+            val pendingReq = navState.pendingToolRequest
+            if (pendingReq != null && pendingReq.phase == ToolRequestPhase.AWAITING_SELECTION) {
+                val msg = when (pendingReq.tool) {
+                    FrameForgeTool.SMART_CROP -> stringResource(R.string.tool_guidance_smart_crop)
+                    FrameForgeTool.VIDEO_TRIM -> stringResource(R.string.tool_guidance_video_trim)
+                    FrameForgeTool.SEQUENCE_DECK -> stringResource(R.string.tool_guidance_sequence_deck)
+                    FrameForgeTool.PRIVACY_SAFE_SHARE -> stringResource(R.string.tool_guidance_privacy_safe_share)
+                    FrameForgeTool.CAPTION_STUDIO -> ""
+                }
+                if (msg.isNotEmpty()) {
+                    ToolGuidanceBanner(
+                        message = msg,
+                        onCancel = {
+                            applyNavState(FrameForgeNavigationPolicy.onMediaSelectionCanceled(navState))
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = paddingValues.calculateTopPadding() + 8.dp)
+                            .padding(horizontal = 16.dp)
+                            .zIndex(10f)
+                    )
+                }
+            }
+
             when (navState.destination) {
                 FrameForgeDestination.CREATE -> {
                     when (navState.activeCreateWorkflow) {
@@ -291,6 +352,16 @@ fun StatusHdApp(
                                 } else {
                                     Toast.makeText(context, "Select 2 to 10 photos for a batch.", Toast.LENGTH_LONG).show()
                                 }
+                            },
+                            onPhotoSelectedForTool = {
+                                applyNavState(
+                                    FrameForgeNavigationPolicy.onMediaSelectedForTool(navState)
+                                )
+                            },
+                            onPickerCanceled = {
+                                applyNavState(
+                                    FrameForgeNavigationPolicy.onMediaSelectionCanceled(navState)
+                                )
                             }
                         )
                         CreateWorkflow.BATCH -> BatchPhotoScreenContent(
@@ -311,7 +382,17 @@ fun StatusHdApp(
                         )
                         CreateWorkflow.VIDEO -> VideoScreenContent(
                             viewModel = videoViewModel,
-                            paddingValues = paddingValues
+                            paddingValues = paddingValues,
+                            onVideoSelectedForTool = {
+                                applyNavState(
+                                    FrameForgeNavigationPolicy.onMediaSelectedForTool(navState)
+                                )
+                            },
+                            onPickerCanceled = {
+                                applyNavState(
+                                    FrameForgeNavigationPolicy.onMediaSelectionCanceled(navState)
+                                )
+                            }
                         )
                     }
                 }
@@ -348,6 +429,13 @@ fun StatusHdApp(
                                 activeCreateWorkflow = CreateWorkflow.VIDEO
                             )
                         )
+                    },
+                    pendingToolRequest = navState.pendingToolRequest,
+                    onClearPendingToolRequest = {
+                        applyNavState(FrameForgeNavigationPolicy.clearPendingToolRequest(navState))
+                    },
+                    onCancelPendingToolRequest = {
+                        applyNavState(FrameForgeNavigationPolicy.onMediaSelectionCanceled(navState))
                     }
                 )
 
@@ -396,11 +484,8 @@ fun StatusHdApp(
                                     "Choose a photo to adjust its framing.",
                                     Toast.LENGTH_SHORT
                                 ).show()
-                                applyNavState(
-                                    navState.copy(
-                                        destination = FrameForgeDestination.CREATE,
-                                        activeCreateWorkflow = CreateWorkflow.PHOTO
-                                    )
+                                handleTransition(
+                                    FrameForgeNavigationPolicy.startToolRequest(navState, tool, decision)
                                 )
                             }
                             ToolRouteDecision.RequireVideoSelection -> {
@@ -409,11 +494,8 @@ fun StatusHdApp(
                                     "Choose a video to select the portion you want to prepare.",
                                     Toast.LENGTH_SHORT
                                 ).show()
-                                applyNavState(
-                                    navState.copy(
-                                        destination = FrameForgeDestination.CREATE,
-                                        activeCreateWorkflow = CreateWorkflow.VIDEO
-                                    )
+                                handleTransition(
+                                    FrameForgeNavigationPolicy.startToolRequest(navState, tool, decision)
                                 )
                             }
                             ToolRouteDecision.RequireRecentSelection -> {
@@ -427,11 +509,8 @@ fun StatusHdApp(
                                     msg,
                                     Toast.LENGTH_SHORT
                                 ).show()
-                                applyNavState(
-                                    FrameForgeNavigationPolicy.selectLibrarySection(
-                                        current = navState,
-                                        section = LibrarySection.RECENT_CREATIONS
-                                    )
+                                handleTransition(
+                                    FrameForgeNavigationPolicy.startToolRequest(navState, tool, decision)
                                 )
                             }
                             ToolRouteDecision.Unavailable -> Unit
@@ -586,6 +665,60 @@ fun StatusHdApp(
                     Text("FrameForge is an independent project and is not affiliated with, endorsed by or sponsored by WhatsApp or Meta.")
                     VinojanSignaturePlate()
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolGuidanceBanner(
+    message: String,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        tonalElevation = 6.dp,
+        shadowElevation = 4.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.semantics {
+                        liveRegion = LiveRegionMode.Polite
+                    }
+                )
+            }
+            IconButton(
+                onClick = onCancel,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Cancel tool selection",
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                )
             }
         }
     }

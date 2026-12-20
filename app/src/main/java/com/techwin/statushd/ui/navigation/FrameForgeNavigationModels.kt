@@ -43,9 +43,21 @@ data class ToolAvailabilityContext(
     val isCaptionStudioIntegrated: Boolean = false
 )
 
+enum class ToolRequestPhase {
+    AWAITING_SELECTION,
+    READY_TO_OPEN
+}
+
+data class PendingToolRequest(
+    val tool: FrameForgeTool,
+    val origin: FrameForgeDestination,
+    val phase: ToolRequestPhase
+) : java.io.Serializable
+
 data class FrameForgeNavigationState(
     val destination: FrameForgeDestination = FrameForgeDestination.CREATE,
     val activeCreateWorkflow: CreateWorkflow? = null,
     val librarySection: LibrarySection = LibrarySection.RECENT_CREATIONS,
-    val pendingToolNavigation: FrameForgeTool? = null
+    val pendingToolNavigation: FrameForgeTool? = null,
+    val pendingToolRequest: PendingToolRequest? = null
 )

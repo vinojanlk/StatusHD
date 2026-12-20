@@ -87,6 +87,8 @@ import com.techwin.statushd.ui.components.rememberFlowDeckReducedMotion
 fun VideoScreenContent(
     viewModel: VideoViewModel,
     paddingValues: PaddingValues,
+    onVideoSelectedForTool: () -> Unit = {},
+    onPickerCanceled: () -> Unit = {},
     privacySafeShareViewModel: PrivacySafeShareViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -102,10 +104,10 @@ fun VideoScreenContent(
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        uri?.let {
+        if (uri != null) {
             val retriever = android.media.MediaMetadataRetriever()
             try {
-                retriever.setDataSource(context, it)
+                retriever.setDataSource(context, uri)
                 val durStr = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
                 val wStr = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
                 val hStr = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
@@ -122,12 +124,16 @@ fun VideoScreenContent(
                     width = height
                     height = tmp
                 }
-                viewModel.selectVideo(it, durStr?.toLongOrNull() ?: 0L, width, height, bitKbps)
+                viewModel.selectVideo(uri, durStr?.toLongOrNull() ?: 0L, width, height, bitKbps)
+                onVideoSelectedForTool()
             } catch (_: Exception) {
                 Toast.makeText(context, "The selected video could not be read.", Toast.LENGTH_SHORT).show()
+                onPickerCanceled()
             } finally {
                 try { retriever.release() } catch (_: Exception) {}
             }
+        } else {
+            onPickerCanceled()
         }
     }
 
