@@ -2,8 +2,13 @@ package com.techwin.statushd.ui.saved
 
 import android.content.ClipData
 import android.content.Intent
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
 import android.net.Uri
 import android.text.format.Formatter
+import android.util.Log
+import android.view.Surface
+import android.view.TextureView
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +38,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -40,9 +46,11 @@ import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -71,9 +79,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -471,39 +482,40 @@ fun StatusDetailDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(240.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color.Black),
-                    contentAlignment = Alignment.Center
-                ) {
-                    var previewFailed by remember(item.uri) { mutableStateOf(false) }
-
-                    AsyncImage(
-                        model = item.uri,
-                        contentDescription = "Preview",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit,
-                        onError = { previewFailed = true },
-                        onSuccess = { previewFailed = false }
+                if (item.mediaType == StatusMediaType.VIDEO) {
+                    StatusInlineVideoPlayer(
+                        item = item,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(240.dp)
                     )
-                    if (previewFailed && item.mediaType == StatusMediaType.PHOTO) {
-                        Icon(
-                            imageVector = Icons.Default.BrokenImage,
-                            contentDescription = "Preview unavailable",
-                            tint = Color.White.copy(alpha = 0.7f),
-                            modifier = Modifier.size(56.dp)
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(240.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.Black),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        var previewFailed by remember(item.uri) { mutableStateOf(false) }
+
+                        AsyncImage(
+                            model = item.uri,
+                            contentDescription = "Preview",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit,
+                            onError = { previewFailed = true },
+                            onSuccess = { previewFailed = false }
                         )
-                    }
-                    if (item.mediaType == StatusMediaType.VIDEO) {
-                        Icon(
-                            imageVector = Icons.Default.PlayCircle,
-                            contentDescription = "Play",
-                            tint = Color.White.copy(alpha = 0.8f),
-                            modifier = Modifier.size(64.dp)
-                        )
+                        if (previewFailed) {
+                            Icon(
+                                imageVector = Icons.Default.BrokenImage,
+                                contentDescription = "Preview unavailable",
+                                tint = Color.White.copy(alpha = 0.7f),
+                                modifier = Modifier.size(56.dp)
+                            )
+                        }
                     }
                 }
 
@@ -572,6 +584,195 @@ fun StatusDetailDialog(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusInlineVideoPlayer(
+    item: StatusMediaItem,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var isPlaying by remember { mutableStateOf(false) }
+    var isPrepared by remember { mutableStateOf(false) }
+    var isPlaybackError by remember { mutableStateOf(false) }
+    var activeSurface by remember { mutableStateOf<Surface?>(null) }
+    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+
+    DisposableEffect(item.uri) {
+        val player = MediaPlayer()
+        try {
+            player.setDataSource(context, item.uri)
+            player.isLooping = true
+            player.setOnPreparedListener { mp ->
+                isPrepared = true
+                activeSurface?.let { surface ->
+                    try { mp.setSurface(surface) } catch (_: Exception) {}
+                }
+            }
+            player.setOnErrorListener { _, what, extra ->
+                Log.e("StatusDetailDialog", "MediaPlayer error: what=$what extra=$extra")
+                isPlaying = false
+                isPrepared = false
+                isPlaybackError = true
+                true
+            }
+            player.prepareAsync()
+            mediaPlayer = player
+        } catch (e: Exception) {
+            Log.e("StatusDetailDialog", "MediaPlayer setup failed", e)
+            isPrepared = false
+            isPlaying = false
+            isPlaybackError = true
+            try { player.release() } catch (_: Exception) {}
+        }
+
+        onDispose {
+            try {
+                player.setSurface(null)
+                player.stop()
+            } catch (_: Exception) {}
+            try {
+                player.release()
+            } catch (_: Exception) {}
+            activeSurface?.release()
+            activeSurface = null
+            mediaPlayer = null
+            isPrepared = false
+            isPlaying = false
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                try {
+                    if (mediaPlayer?.isPlaying == true) {
+                        mediaPlayer?.pause()
+                    }
+                } catch (_: Exception) {}
+                isPlaying = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val togglePlayPause: () -> Unit = {
+        val player = mediaPlayer
+        if (player != null && isPrepared && !isPlaybackError) {
+            try {
+                if (player.isPlaying) {
+                    player.pause()
+                    isPlaying = false
+                } else {
+                    player.start()
+                    isPlaying = true
+                }
+            } catch (e: Exception) {
+                Log.e("StatusDetailDialog", "Failed to toggle play/pause", e)
+                isPlaying = false
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(240.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.Black)
+            .clickable(onClick = togglePlayPause)
+            .semantics {
+                contentDescription = if (isPlaying) "Pause video" else "Play video"
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        if (!isPlaybackError) {
+            AndroidView(
+                factory = { ctx ->
+                    TextureView(ctx).apply {
+                        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                                activeSurface?.release()
+                                val surface = Surface(st)
+                                activeSurface = surface
+                                try {
+                                    mediaPlayer?.setSurface(surface)
+                                } catch (_: Exception) {}
+                            }
+
+                            override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
+
+                            override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                                try {
+                                    mediaPlayer?.setSurface(null)
+                                } catch (_: Exception) {}
+                                activeSurface?.release()
+                                activeSurface = null
+                                return true
+                            }
+
+                            override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        if (!isPlaying) {
+            var thumbnailFailed by remember(item.uri) { mutableStateOf(false) }
+            AsyncImage(
+                model = item.uri,
+                contentDescription = "Preview",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
+                onError = { thumbnailFailed = true },
+                onSuccess = { thumbnailFailed = false }
+            )
+
+            if (thumbnailFailed || isPlaybackError) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.BrokenImage,
+                        contentDescription = "Preview unavailable",
+                        tint = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.size(56.dp)
+                    )
+                    Text(
+                        text = "Video preview unavailable",
+                        color = Color.White.copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+
+        if (!isPlaybackError) {
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.55f),
+                contentColor = Color.White,
+                modifier = Modifier.size(64.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayCircle,
+                        contentDescription = if (isPlaying) "Pause video" else "Play video",
+                        tint = Color.White.copy(alpha = 0.9f),
+                        modifier = Modifier.size(48.dp)
+                    )
                 }
             }
         }
