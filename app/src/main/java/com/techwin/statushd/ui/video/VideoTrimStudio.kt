@@ -9,8 +9,6 @@ import android.os.Build
 import android.provider.OpenableColumns
 import android.view.Surface
 import android.view.TextureView
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -43,20 +41,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -114,11 +118,16 @@ fun VideoTrimStudio(
     onAdjustStart: (Long) -> Unit,
     onAdjustEnd: (Long) -> Unit,
     modifier: Modifier = Modifier,
-    onSelectAudioTrack: (Uri, String?) -> Unit = { _, _ -> },
+    onSelectAudioTrack: (Uri, String?, Long, Long, Long?) -> Unit = { _, _, _, _, _ -> },
     onRemoveAudioTrack: () -> Unit = {},
     onToggleMuteOriginal: (Boolean) -> Unit = {},
     onSetVolumeBalance: (Float) -> Unit = {},
     onSetPlaybackSpeed: (Float) -> Unit = {},
+    onSetAudioStartOffset: (Long) -> Unit = {},
+    onSetAudioTrimRange: (Long, Long?) -> Unit = { _, _ -> },
+    onToggleLoopAudio: (Boolean) -> Unit = {},
+    onToggleAudioFade: (Boolean) -> Unit = {},
+    onFitAudioToVideo: () -> Unit = {},
     onResetTrim: () -> Unit,
     onPrepareTrimmed: () -> Unit,
     reducedMotion: Boolean
@@ -129,9 +138,13 @@ fun VideoTrimStudio(
 
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var isPrepared by remember { mutableStateOf(false) }
+    var audioPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var isAudioPrepared by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
     var currentPosMs by remember { mutableStateOf(0L) }
     var activeSurface by remember { mutableStateOf<Surface?>(null) }
+    var showMusicPicker by remember { mutableStateOf(false) }
+    var showExtractMusic by remember { mutableStateOf(false) }
 
     val trimRange = trimStudioState.trimRange ?: VideoTrimPolicy.createDefaultRange(durationMs)
     val startMs = trimRange?.startMs ?: 0L
@@ -186,17 +199,82 @@ fun VideoTrimStudio(
         }
     }
 
-    // Apply original audio muting to live player
-    LaunchedEffect(trimStudioState.isOriginalMuted, isPrepared) {
+    // Apply original audio muting & volume balance to live video player
+    LaunchedEffect(
+        trimStudioState.isOriginalMuted,
+        trimStudioState.volumeBalance,
+        trimStudioState.selectedAudioUri,
+        isPrepared
+    ) {
         val player = mediaPlayer ?: return@LaunchedEffect
         if (isPrepared) {
+            val origVol = when {
+                trimStudioState.isOriginalMuted -> 0f
+                trimStudioState.selectedAudioUri != null -> (1f - trimStudioState.volumeBalance).coerceIn(0f, 1f)
+                else -> 1f
+            }
             try {
-                if (trimStudioState.isOriginalMuted) {
-                    player.setVolume(0f, 0f)
-                } else {
-                    player.setVolume(1f, 1f)
-                }
+                player.setVolume(origVol, origVol)
             } catch (_: Exception) {}
+        }
+    }
+
+    // Apply volume balance & speed to live custom audio player
+    LaunchedEffect(trimStudioState.volumeBalance, isAudioPrepared) {
+        val aPlayer = audioPlayer ?: return@LaunchedEffect
+        if (isAudioPrepared) {
+            val musicVol = trimStudioState.volumeBalance.coerceIn(0f, 1f)
+            try {
+                aPlayer.setVolume(musicVol, musicVol)
+            } catch (_: Exception) {}
+        }
+    }
+
+    LaunchedEffect(trimStudioState.speed, isAudioPrepared) {
+        val aPlayer = audioPlayer ?: return@LaunchedEffect
+        if (isAudioPrepared && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                val params = aPlayer.playbackParams
+                params.speed = trimStudioState.speed
+                aPlayer.playbackParams = params
+            } catch (_: Exception) {}
+        }
+    }
+
+    // Setup custom audio MediaPlayer for synchronized preview
+    DisposableEffect(trimStudioState.selectedAudioUri) {
+        val audioUri = trimStudioState.selectedAudioUri
+        if (audioUri == null) {
+            audioPlayer = null
+            isAudioPrepared = false
+            onDispose { }
+        } else {
+            val aPlayer = MediaPlayer()
+            try {
+                aPlayer.setDataSource(context, audioUri)
+                aPlayer.setOnPreparedListener { mp ->
+                    isAudioPrepared = true
+                    val musicVol = trimStudioState.volumeBalance.coerceIn(0f, 1f)
+                    try {
+                        mp.setVolume(musicVol, musicVol)
+                    } catch (_: Exception) {}
+                }
+                aPlayer.setOnErrorListener { _, _, _ ->
+                    isAudioPrepared = false
+                    true
+                }
+                aPlayer.prepareAsync()
+                audioPlayer = aPlayer
+            } catch (_: Exception) {
+                isAudioPrepared = false
+                try { aPlayer.release() } catch (_: Exception) {}
+            }
+            onDispose {
+                try { aPlayer.stop() } catch (_: Exception) {}
+                try { aPlayer.release() } catch (_: Exception) {}
+                audioPlayer = null
+                isAudioPrepared = false
+            }
         }
     }
 
@@ -261,6 +339,7 @@ fun VideoTrimStudio(
             if (event == Lifecycle.Event.ON_PAUSE) {
                 if (isPlaying) {
                     safePause(mediaPlayer)
+                    safePause(audioPlayer)
                     isPlaying = false
                 }
             }
@@ -271,9 +350,28 @@ fun VideoTrimStudio(
         }
     }
 
-    // Playback polling loop
-    LaunchedEffect(isPlaying, isPrepared, startMs, endMs) {
+    // Playback polling loop (syncs both video and custom audio preview)
+    LaunchedEffect(
+        isPlaying,
+        isPrepared,
+        isAudioPrepared,
+        startMs,
+        endMs,
+        trimStudioState.audioStartOffsetMs,
+        trimStudioState.audioTrimStartMs,
+        trimStudioState.audioTrimEndMs,
+        trimStudioState.loopAudioToVideo
+    ) {
         if (isPlaying && isPrepared) {
+            val audioTrimStart = trimStudioState.audioTrimStartMs.coerceAtLeast(0L)
+            val audioTrimEnd = trimStudioState.audioTrimEndMs
+            val audioOffset = trimStudioState.audioStartOffsetMs.coerceAtLeast(0L)
+            val audioTrimSpan = if (audioTrimEnd != null && audioTrimEnd > audioTrimStart) {
+                audioTrimEnd - audioTrimStart
+            } else {
+                Long.MAX_VALUE
+            }
+
             while (isActive) {
                 val player = mediaPlayer ?: break
                 val actuallyPlaying = try {
@@ -282,6 +380,7 @@ fun VideoTrimStudio(
                     false
                 }
                 if (!actuallyPlaying) {
+                    safePause(audioPlayer)
                     isPlaying = false
                     break
                 }
@@ -291,8 +390,39 @@ fun VideoTrimStudio(
                     currentPosMs
                 }
                 currentPosMs = pos
+
+                // Sync custom audio player relative to trimmed video playback
+                val aPlayer = audioPlayer
+                if (aPlayer != null && isAudioPrepared) {
+                    val elapsedInVideo = (pos - startMs).coerceAtLeast(0L)
+                    if (elapsedInVideo < audioOffset) {
+                        safePause(aPlayer)
+                    } else {
+                        val elapsedInMusic = elapsedInVideo - audioOffset
+                        if (audioTrimSpan != Long.MAX_VALUE && elapsedInMusic >= audioTrimSpan) {
+                            if (trimStudioState.loopAudioToVideo && audioTrimSpan > 0L) {
+                                val targetAudioPos = audioTrimStart + (elapsedInMusic % audioTrimSpan)
+                                val aPlaying = try { aPlayer.isPlaying } catch (_: Exception) { false }
+                                if (!aPlaying) {
+                                    safeSeekTo(aPlayer, targetAudioPos)
+                                    try { aPlayer.start() } catch (_: Exception) {}
+                                }
+                            } else {
+                                safePause(aPlayer)
+                            }
+                        } else {
+                            val aPlaying = try { aPlayer.isPlaying } catch (_: Exception) { false }
+                            if (!aPlaying) {
+                                safeSeekTo(aPlayer, audioTrimStart + elapsedInMusic)
+                                try { aPlayer.start() } catch (_: Exception) {}
+                            }
+                        }
+                    }
+                }
+
                 if (pos >= endMs) {
                     safePause(player)
+                    safePause(audioPlayer)
                     safeSeekTo(player, startMs)
                     currentPosMs = startMs
                     isPlaying = false
@@ -300,6 +430,8 @@ fun VideoTrimStudio(
                 }
                 delay(50L)
             }
+        } else {
+            safePause(audioPlayer)
         }
     }
 
@@ -308,6 +440,7 @@ fun VideoTrimStudio(
         if (player != null && isPrepared) {
             if (isPlaying) {
                 safePause(player)
+                safePause(audioPlayer)
                 isPlaying = false
             } else {
                 val pos = try {
@@ -327,6 +460,7 @@ fun VideoTrimStudio(
     val handleAdjustStart: (Long) -> Unit = { newStart ->
         if (isPlaying) {
             safePause(mediaPlayer)
+            safePause(audioPlayer)
             isPlaying = false
         }
         onAdjustStart(newStart)
@@ -337,6 +471,7 @@ fun VideoTrimStudio(
     val handleAdjustEnd: (Long) -> Unit = { newEnd ->
         if (isPlaying) {
             safePause(mediaPlayer)
+            safePause(audioPlayer)
             isPlaying = false
         }
         onAdjustEnd(newEnd)
@@ -347,6 +482,7 @@ fun VideoTrimStudio(
     val handleReset: () -> Unit = {
         if (isPlaying) {
             safePause(mediaPlayer)
+            safePause(audioPlayer)
             isPlaying = false
         }
         onResetTrim()
@@ -421,17 +557,37 @@ fun VideoTrimStudio(
                                 isOriginalMuted = trimStudioState.isOriginalMuted,
                                 volumeBalance = trimStudioState.volumeBalance,
                                 speed = trimStudioState.speed,
-                                onSelectAudioTrack = onSelectAudioTrack,
+                                videoDurationMs = (endMs - startMs).coerceAtLeast(1000L),
+                                audioDurationMs = trimStudioState.audioDurationMs,
+                                audioStartOffsetMs = trimStudioState.audioStartOffsetMs,
+                                audioTrimStartMs = trimStudioState.audioTrimStartMs,
+                                audioTrimEndMs = trimStudioState.audioTrimEndMs,
+                                loopAudioToVideo = trimStudioState.loopAudioToVideo,
+                                audioFadeEnabled = trimStudioState.audioFadeEnabled,
+                                onOpenMusicPicker = {
+                                    if (isPlaying) {
+                                        safePause(mediaPlayer)
+                                        safePause(audioPlayer)
+                                        isPlaying = false
+                                    }
+                                    showMusicPicker = true
+                                },
                                 onRemoveAudioTrack = onRemoveAudioTrack,
                                 onToggleMuteOriginal = onToggleMuteOriginal,
                                 onSetVolumeBalance = onSetVolumeBalance,
-                                onSetPlaybackSpeed = onSetPlaybackSpeed
+                                onSetPlaybackSpeed = onSetPlaybackSpeed,
+                                onSetAudioStartOffset = onSetAudioStartOffset,
+                                onSetAudioTrimRange = onSetAudioTrimRange,
+                                onToggleLoopAudio = onToggleLoopAudio,
+                                onToggleAudioFade = onToggleAudioFade,
+                                onFitAudioToVideo = onFitAudioToVideo
                             )
                             ActionControlsRow(
                                 onResetTrim = handleReset,
                                 onPrepareTrimmed = {
                                     if (isPlaying) {
                                         safePause(mediaPlayer)
+                                        safePause(audioPlayer)
                                         isPlaying = false
                                     }
                                     onPrepareTrimmed()
@@ -484,11 +640,30 @@ fun VideoTrimStudio(
                         isOriginalMuted = trimStudioState.isOriginalMuted,
                         volumeBalance = trimStudioState.volumeBalance,
                         speed = trimStudioState.speed,
-                        onSelectAudioTrack = onSelectAudioTrack,
+                        videoDurationMs = (endMs - startMs).coerceAtLeast(1000L),
+                        audioDurationMs = trimStudioState.audioDurationMs,
+                        audioStartOffsetMs = trimStudioState.audioStartOffsetMs,
+                        audioTrimStartMs = trimStudioState.audioTrimStartMs,
+                        audioTrimEndMs = trimStudioState.audioTrimEndMs,
+                        loopAudioToVideo = trimStudioState.loopAudioToVideo,
+                        audioFadeEnabled = trimStudioState.audioFadeEnabled,
+                        onOpenMusicPicker = {
+                            if (isPlaying) {
+                                safePause(mediaPlayer)
+                                safePause(audioPlayer)
+                                isPlaying = false
+                            }
+                            showMusicPicker = true
+                        },
                         onRemoveAudioTrack = onRemoveAudioTrack,
                         onToggleMuteOriginal = onToggleMuteOriginal,
                         onSetVolumeBalance = onSetVolumeBalance,
-                        onSetPlaybackSpeed = onSetPlaybackSpeed
+                        onSetPlaybackSpeed = onSetPlaybackSpeed,
+                        onSetAudioStartOffset = onSetAudioStartOffset,
+                        onSetAudioTrimRange = onSetAudioTrimRange,
+                        onToggleLoopAudio = onToggleLoopAudio,
+                        onToggleAudioFade = onToggleAudioFade,
+                        onFitAudioToVideo = onFitAudioToVideo
                     )
 
                     ActionControlsRow(
@@ -496,6 +671,7 @@ fun VideoTrimStudio(
                         onPrepareTrimmed = {
                             if (isPlaying) {
                                 safePause(mediaPlayer)
+                                safePause(audioPlayer)
                                 isPlaying = false
                             }
                             onPrepareTrimmed()
@@ -505,6 +681,37 @@ fun VideoTrimStudio(
                     Spacer(modifier = Modifier.height(16.dp))
                 }
             }
+        }
+
+        if (showMusicPicker) {
+            MusicPickerSheet(
+                initialAudioUri = trimStudioState.selectedAudioUri,
+                initialTrackName = trimStudioState.selectedAudioTrackName,
+                initialAudioDurationMs = trimStudioState.audioDurationMs,
+                initialTrimStartMs = trimStudioState.audioTrimStartMs,
+                initialTrimEndMs = trimStudioState.audioTrimEndMs,
+                onDismiss = { showMusicPicker = false },
+                onOpenExtractMusic = {
+                    showMusicPicker = false
+                    showExtractMusic = true
+                },
+                onCommitAudio = { uri, trackName, audioDurMs, aTrimStart, aTrimEnd ->
+                    showMusicPicker = false
+                    onSelectAudioTrack(uri, trackName, audioDurMs, aTrimStart, aTrimEnd)
+                }
+            )
+        }
+
+        if (showExtractMusic) {
+            ExtractMusicDialog(
+                videoUri = videoUri,
+                videoDurationMs = durationMs,
+                onDismiss = { showExtractMusic = false },
+                onExtracted = { extractedUri, trackName, extractedDurMs ->
+                    showExtractMusic = false
+                    onSelectAudioTrack(extractedUri, trackName, extractedDurMs, 0L, extractedDurMs)
+                }
+            )
         }
     }
 }
@@ -1043,24 +1250,25 @@ private fun VideoMakerToolStrip(
     isOriginalMuted: Boolean,
     volumeBalance: Float,
     speed: Float,
-    onSelectAudioTrack: (Uri, String?) -> Unit,
+    videoDurationMs: Long,
+    audioDurationMs: Long,
+    audioStartOffsetMs: Long,
+    audioTrimStartMs: Long,
+    audioTrimEndMs: Long?,
+    loopAudioToVideo: Boolean,
+    audioFadeEnabled: Boolean,
+    onOpenMusicPicker: () -> Unit,
     onRemoveAudioTrack: () -> Unit,
     onToggleMuteOriginal: (Boolean) -> Unit,
     onSetVolumeBalance: (Float) -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
+    onSetAudioStartOffset: (Long) -> Unit,
+    onSetAudioTrimRange: (Long, Long?) -> Unit,
+    onToggleLoopAudio: (Boolean) -> Unit,
+    onToggleAudioFade: (Boolean) -> Unit,
+    onFitAudioToVideo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-
-    val audioPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            val trackName = resolveAudioTrackName(context, uri)
-            onSelectAudioTrack(uri, trackName)
-        }
-    }
-
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -1068,8 +1276,8 @@ private fun VideoMakerToolStrip(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // 1. Add Audio Section
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1082,12 +1290,10 @@ private fun VideoMakerToolStrip(
 
                 if (selectedAudioUri == null) {
                     OutlinedButton(
-                        onClick = {
-                            audioPickerLauncher.launch(arrayOf("audio/*"))
-                        },
+                        onClick = onOpenMusicPicker,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 44.dp),
+                            .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(
@@ -1104,7 +1310,10 @@ private fun VideoMakerToolStrip(
                     }
                 } else {
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onOpenMusicPicker,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -1132,7 +1341,10 @@ private fun VideoMakerToolStrip(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            IconButton(onClick = onRemoveAudioTrack) {
+                            IconButton(
+                                onClick = onRemoveAudioTrack,
+                                modifier = Modifier.size(48.dp)
+                            ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "Remove audio track",
@@ -1146,7 +1358,9 @@ private fun VideoMakerToolStrip(
 
             // 2. Audio Mix Controls
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1155,10 +1369,10 @@ private fun VideoMakerToolStrip(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = if (isOriginalMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = null,
+                        imageVector = if (isOriginalMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                        contentDescription = if (isOriginalMuted) "Original audio muted" else "Original audio unmuted",
                         modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (isOriginalMuted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         text = "Mute original",
@@ -1175,7 +1389,12 @@ private fun VideoMakerToolStrip(
             }
 
             if (selectedAudioUri != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val balanceIcon = when {
+                    volumeBalance <= 0.01f -> Icons.AutoMirrored.Rounded.VolumeOff
+                    volumeBalance < 0.65f -> Icons.AutoMirrored.Rounded.VolumeDown
+                    else -> Icons.AutoMirrored.Rounded.VolumeUp
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1188,16 +1407,194 @@ private fun VideoMakerToolStrip(
                         )
                         Text(
                             text = "${(volumeBalance * 100).toInt()}% music",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = balanceIcon,
+                            contentDescription = "Music volume level",
+                            modifier = Modifier.size(18.dp),
+                            tint = if (volumeBalance <= 0.01f) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
+                        )
+                        Slider(
+                            value = volumeBalance,
+                            onValueChange = onSetVolumeBalance,
+                            valueRange = 0f..1f,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                // Audio Start Offset in Video
+                val maxOffsetMs = (videoDurationMs - 500L).coerceAtLeast(1000L)
+                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "Audio start offset",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = VideoTrimPolicy.formatTimestamp(audioStartOffsetMs.coerceIn(0L, maxOffsetMs)),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
                     Slider(
-                        value = volumeBalance,
-                        onValueChange = onSetVolumeBalance,
-                        valueRange = 0f..1f,
+                        value = audioStartOffsetMs.coerceIn(0L, maxOffsetMs).toFloat(),
+                        onValueChange = { onSetAudioStartOffset(it.toLong()) },
+                        valueRange = 0f..maxOffsetMs.toFloat(),
                         modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                // Audio Trim Range (when audio duration is known)
+                if (audioDurationMs > 500L) {
+                    val effectiveEnd = (audioTrimEndMs ?: audioDurationMs).coerceIn(500L, audioDurationMs)
+                    val effectiveStart = audioTrimStartMs.coerceIn(0L, (effectiveEnd - 500L).coerceAtLeast(0L))
+                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCut,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "Audio trim",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = "${VideoTrimPolicy.formatTimestamp(effectiveStart)} – ${VideoTrimPolicy.formatTimestamp(effectiveEnd)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        RangeSlider(
+                            value = effectiveStart.toFloat()..effectiveEnd.toFloat(),
+                            onValueChange = { range ->
+                                val newStart = range.start.toLong()
+                                val newEnd = range.endInclusive.toLong().coerceAtLeast(newStart + 500L)
+                                onSetAudioTrimRange(newStart, newEnd)
+                            },
+                            valueRange = 0f..audioDurationMs.toFloat(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                // Loop audio to video
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Repeat,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Loop audio to video",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Switch(
+                        checked = loopAudioToVideo,
+                        onCheckedChange = onToggleLoopAudio
+                    )
+                }
+
+                // Fade in / out
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.GraphicEq,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Audio fade in / out",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Switch(
+                        checked = audioFadeEnabled,
+                        onCheckedChange = onToggleAudioFade
+                    )
+                }
+
+                // Fit to video
+                OutlinedButton(
+                    onClick = onFitAudioToVideo,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = "Fit to video",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -1242,24 +1639,6 @@ private fun VideoMakerToolStrip(
             }
         }
     }
-}
-
-private fun resolveAudioTrackName(context: Context, uri: Uri): String {
-    var name: String? = null
-    if (uri.scheme == "content") {
-        try {
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0) name = cursor.getString(idx)
-                }
-            }
-        } catch (_: Exception) {}
-    }
-    if (name == null) {
-        name = uri.lastPathSegment ?: "Audio Track"
-    }
-    return name
 }
 
 @Composable
