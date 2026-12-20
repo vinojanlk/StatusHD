@@ -298,7 +298,7 @@ fun StatusHdApp(
                             paddingValues = paddingValues,
                             onBack = {
                                 isBatchActive = false
-                                applyNavState(navState.copy(activeCreateWorkflow = CreateWorkflow.PHOTO))
+                                applyNavState(navState.copy(activeCreateWorkflow = null))
                             },
                             onViewCreations = {
                                 applyNavState(
@@ -370,18 +370,30 @@ fun StatusHdApp(
                                     )
                                 )
                                 FrameForgeTool.SEQUENCE_DECK,
-                                FrameForgeTool.PRIVACY_SAFE_SHARE -> applyNavState(
-                                    FrameForgeNavigationPolicy.selectLibrarySection(
-                                        current = navState,
-                                        section = LibrarySection.RECENT_CREATIONS
+                                FrameForgeTool.PRIVACY_SAFE_SHARE -> {
+                                    val msg = if (tool == FrameForgeTool.SEQUENCE_DECK) {
+                                        "Select prepared photos or videos to build a sequence."
+                                    } else {
+                                        "Choose a prepared photo or video to create a privacy-safe sharing copy."
+                                    }
+                                    Toast.makeText(
+                                        context,
+                                        msg,
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    applyNavState(
+                                        FrameForgeNavigationPolicy.selectLibrarySection(
+                                            current = navState,
+                                            section = LibrarySection.RECENT_CREATIONS
+                                        )
                                     )
-                                )
+                                }
                                 FrameForgeTool.CAPTION_STUDIO -> Unit
                             }
                             ToolRouteDecision.RequirePhotoSelection -> {
                                 Toast.makeText(
                                     context,
-                                    "Select and prepare a photo first to use Smart Crop.",
+                                    "Choose a photo to adjust its framing.",
                                     Toast.LENGTH_SHORT
                                 ).show()
                                 applyNavState(
@@ -394,7 +406,7 @@ fun StatusHdApp(
                             ToolRouteDecision.RequireVideoSelection -> {
                                 Toast.makeText(
                                     context,
-                                    "Select a video first to use Video Trim.",
+                                    "Choose a video to select the portion you want to prepare.",
                                     Toast.LENGTH_SHORT
                                 ).show()
                                 applyNavState(
@@ -405,9 +417,14 @@ fun StatusHdApp(
                                 )
                             }
                             ToolRouteDecision.RequireRecentSelection -> {
+                                val msg = if (tool == FrameForgeTool.SEQUENCE_DECK) {
+                                    "Select prepared photos or videos to build a sequence."
+                                } else {
+                                    "Choose a prepared photo or video to create a privacy-safe sharing copy."
+                                }
                                 Toast.makeText(
                                     context,
-                                    "Prepare a photo or video first to use this tool.",
+                                    msg,
                                     Toast.LENGTH_SHORT
                                 ).show()
                                 applyNavState(

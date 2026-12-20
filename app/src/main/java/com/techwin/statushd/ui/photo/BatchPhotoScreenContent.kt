@@ -116,18 +116,54 @@ fun BatchPhotoScreenContent(
     val reducedMotion = rememberFlowDeckReducedMotion()
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
+    val batchPickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)
+    ) { uris ->
+        when {
+            uris.isEmpty() -> {}
+            uris.size == 1 || uris.size > 10 -> {
+                Toast.makeText(context, "Select 2 to 10 photos for a batch.", Toast.LENGTH_LONG).show()
+            }
+            else -> {
+                val identifiers = uris.map { it.toString() }
+                val policyResult = com.techwin.statushd.BatchPhotoSelectionPolicy.validateAndDeduplicate(identifiers)
+                if (policyResult.isValidForStart) {
+                    viewModel.initializeQueue(identifiers)
+                } else {
+                    Toast.makeText(context, "Select 2 to 10 photos for a batch.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     val currentSnapshot = snapshot
     if (currentSnapshot == null) {
-        LaunchedEffect(Unit) {
-            onBack()
-        }
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues),
-            contentAlignment = Alignment.Center
+                .padding(paddingValues)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            com.techwin.statushd.ui.components.EmptyState(
+                icon = Icons.Default.Collections,
+                title = "Batch preparation",
+                description = "Select up to 10 photos to prepare them all at once."
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            androidx.compose.material3.Button(
+                onClick = {
+                    batchPickerLauncher.launch(
+                        androidx.activity.result.PickVisualMediaRequest(
+                            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                        )
+                    )
+                },
+                modifier = Modifier.height(48.dp)
+            ) {
+                Text("Choose multiple photos")
+            }
         }
         return
     }
