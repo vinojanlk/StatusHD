@@ -1,5 +1,10 @@
 package com.techwin.statushd
 
+enum class BatchMediaType {
+    PHOTO,
+    VIDEO
+}
+
 enum class BatchState {
     Draft,
     Running,
@@ -35,7 +40,9 @@ data class BatchPhotoItem(
     val id: String,
     val sourceIdentifier: String,
     val originalOrderIndex: Int,
-    val status: BatchItemStatus = BatchItemStatus.Waiting
+    val status: BatchItemStatus = BatchItemStatus.Waiting,
+    val mediaType: BatchMediaType = BatchMediaType.PHOTO,
+    val durationMs: Long? = null
 ) {
     val state: ItemState
         get() = when (status) {

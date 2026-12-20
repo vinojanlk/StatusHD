@@ -100,6 +100,23 @@ object StorageEstimatePolicy {
         )
     }
 
+    fun estimateBatchVideos(
+        items: List<VideoEstimateInput>
+    ): VolumeRequiredStorage {
+        val cappedItems = items.take(MAX_BATCH_ITEMS)
+        var totalInternalPeak = 0L
+        var totalSharedRequired = 0L
+        for (item in cappedItems) {
+            val volumeEst = estimateVideo(item)
+            totalInternalPeak = safeAdd(totalInternalPeak, volumeEst.internalCacheRequiredBytes)
+            totalSharedRequired = safeAdd(totalSharedRequired, volumeEst.sharedMediaRequiredBytes)
+        }
+        return VolumeRequiredStorage(
+            internalCacheRequiredBytes = totalInternalPeak,
+            sharedMediaRequiredBytes = totalSharedRequired
+        )
+    }
+
     fun isPreserveOriginal(input: VideoEstimateInput): Boolean {
         val maxTargetWidth = if (input.isPortrait) input.mode.maxW else input.mode.maxH
         val maxTargetHeight = if (input.isPortrait) input.mode.maxH else input.mode.maxW

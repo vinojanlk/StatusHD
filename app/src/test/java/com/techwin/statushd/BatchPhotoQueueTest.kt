@@ -1094,4 +1094,24 @@ class BatchPhotoQueueTest {
             assertFalse(statesAfterFinished.any { it == BatchState.Running })
         }
     }
+
+    @Test
+    fun testBatchVideoInitializationAndSnapshot() {
+        runBlocking {
+            val fake = FakePhotoPreparer()
+            val runner = BatchPhotoRunner(fake)
+            val success = runner.initializeQueue(
+                identifiers = listOf("v1.mp4", "v2.mp4"),
+                mediaType = BatchMediaType.VIDEO,
+                durationMap = mapOf("v1.mp4" to 15000L, "v2.mp4" to 30000L)
+            )
+            assertTrue(success)
+            val snapshot = runner.getSnapshot()
+            assertEquals(BatchMediaType.VIDEO, snapshot.mediaType)
+            assertEquals(2, snapshot.items.size)
+            assertEquals(BatchMediaType.VIDEO, snapshot.items[0].mediaType)
+            assertEquals(15000L, snapshot.items[0].durationMs)
+            assertEquals(30000L, snapshot.items[1].durationMs)
+        }
+    }
 }

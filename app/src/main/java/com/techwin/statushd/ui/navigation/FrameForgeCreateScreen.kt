@@ -78,7 +78,7 @@ fun FrameForgeCreateScreen(
 
         CreateWorkflowCard(
             title = "Batch",
-            subtitle = "Prepare multiple photos",
+            subtitle = "Prepare multiple photos or videos",
             icon = Icons.Filled.Collections,
             onClick = onOpenBatch
         )
