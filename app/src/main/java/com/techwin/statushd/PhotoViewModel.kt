@@ -112,6 +112,20 @@ class PhotoViewModel @JvmOverloads constructor(
     private val _smartCropState = MutableStateFlow(SmartCropUiState())
     val smartCropState: StateFlow<SmartCropUiState> = _smartCropState.asStateFlow()
 
+    private val _isCaptionStudioOpen = MutableStateFlow(false)
+    val isCaptionStudioOpen: StateFlow<Boolean> = _isCaptionStudioOpen.asStateFlow()
+
+    private val _captionDraft = MutableStateFlow(
+        PhotoCaptionDraft(
+            text = "",
+            style = PhotoCaptionStyle.SIGNAL,
+            anchor = PhotoCaptionAnchor.BOTTOM_CENTER,
+            sizeFraction = 0.05f,
+            background = PhotoCaptionBackground.TRANSLUCENT
+        )
+    )
+    val captionDraft: StateFlow<PhotoCaptionDraft> = _captionDraft.asStateFlow()
+
     val impactPreview: StateFlow<ModeImpactPreview?> = kotlinx.coroutines.flow.combine(uiState, smartCropState) { state, crop ->
             if (state is PhotoUiState.Selected && state.inputWidth > 0 && state.inputHeight > 0) {
                 try {
@@ -277,6 +291,45 @@ class PhotoViewModel @JvmOverloads constructor(
 
     fun dismissStoragePrompt() {
         preflightGate.dismissPrompt()
+    }
+
+    fun openCaptionStudio() {
+        _isCaptionStudioOpen.value = true
+    }
+
+    fun closeCaptionStudio() {
+        _isCaptionStudioOpen.value = false
+    }
+
+    fun updateCaptionText(text: String) {
+        _captionDraft.value = _captionDraft.value.copy(text = text)
+    }
+
+    fun updateCaptionStyle(style: PhotoCaptionStyle) {
+        _captionDraft.value = _captionDraft.value.copy(style = style)
+    }
+
+    fun updateCaptionAnchor(anchor: PhotoCaptionAnchor) {
+        _captionDraft.value = _captionDraft.value.copy(anchor = anchor)
+    }
+
+    fun updateCaptionSizeFraction(sizeFraction: Float) {
+        val clamped = PhotoCaptionPolicy.clampSizeFraction(sizeFraction)
+        _captionDraft.value = _captionDraft.value.copy(sizeFraction = clamped)
+    }
+
+    fun updateCaptionBackground(background: PhotoCaptionBackground) {
+        _captionDraft.value = _captionDraft.value.copy(background = background)
+    }
+
+    fun resetCaptionDraft() {
+        _captionDraft.value = PhotoCaptionDraft(
+            text = "",
+            style = PhotoCaptionStyle.SIGNAL,
+            anchor = PhotoCaptionAnchor.BOTTOM_CENTER,
+            sizeFraction = 0.05f,
+            background = PhotoCaptionBackground.TRANSLUCENT
+        )
     }
 
     private fun launchPhotoProcessing(selectedState: PhotoUiState.Selected, cropRect: CropRect?) {
