@@ -5,7 +5,8 @@ sealed interface BatchPhotoPreparationResult {
         val outputIdentifier: String,
         val outputWidth: Int,
         val outputHeight: Int,
-        val outputSize: Long
+        val outputSize: Long,
+        val outputDurationMs: Long? = null
     ) : BatchPhotoPreparationResult
 
     data class Failure(

@@ -16,7 +16,8 @@ enum class RecentCreationMediaType {
 enum class RecentCreationOrigin {
     SINGLE_PHOTO,
     BATCH_PHOTO,
-    VIDEO;
+    VIDEO,
+    BATCH_VIDEO;
 
     companion object {
         fun fromStorage(value: String?, fallback: RecentCreationOrigin = SINGLE_PHOTO): RecentCreationOrigin {

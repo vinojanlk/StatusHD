@@ -81,8 +81,9 @@ object VideoProcessor {
                     "-map", "0:v:0",
                     "-map", "0:a:0?",
                     "-vf", filterChain,
+                    "-af", "aresample=async=1000",
                     "-c:v", "libx264",
-                    "-preset", "medium",
+                    "-preset", "veryfast",
                     "-profile:v", "high",
                     "-b:v", "${bitrateKbps}k",
                     "-maxrate", "${maxRate}k",
@@ -96,6 +97,8 @@ object VideoProcessor {
                 ))
             }
 
+            val cpuCores = Runtime.getRuntime().availableProcessors().coerceIn(2, 8).toString()
+
             command.addAll(arrayOf(
                 "-f", "segment",
                 "-segment_time", splitTimeSec.toString(),
@@ -104,7 +107,7 @@ object VideoProcessor {
                 "-map_chapters", "-1",
                 "-movflags", "+faststart",
                 "-avoid_negative_ts", "make_zero",
-                "-threads", "2",
+                "-threads", cpuCores,
                 outPattern
             ))
 
@@ -136,6 +139,10 @@ object VideoProcessor {
 
                 continuation.invokeOnCancellation {
                     FFmpegKit.cancel(session.sessionId)
+                    try {
+                        if (inputFile.exists()) inputFile.delete()
+                        cacheDir.listFiles { _, name -> name.startsWith("output_") && name.endsWith(".mp4") }?.forEach { it.delete() }
+                    } catch (_: Exception) {}
                 }
             }
         } catch (e: Exception) {

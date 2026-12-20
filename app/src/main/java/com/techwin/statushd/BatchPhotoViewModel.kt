@@ -21,6 +21,7 @@ import com.techwin.statushd.storage.StoragePreflightChecker
 import com.techwin.statushd.storage.StoragePreflightGate
 import com.techwin.statushd.storage.StoragePreflightPrompt
 import com.techwin.statushd.storage.StoragePreflightTestHooks
+import com.techwin.statushd.storage.VideoEstimateInput
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +53,9 @@ class BatchPhotoPreflightController(
     private val _draftMode = MutableStateFlow(PhotoQualityMode.STATUS_HD)
     val draftMode: StateFlow<PhotoQualityMode> = _draftMode.asStateFlow()
 
+    private val _draftVideoMode = MutableStateFlow(QualityMode.FULL_HD)
+    val draftVideoMode: StateFlow<QualityMode> = _draftVideoMode.asStateFlow()
+
     private val preflightGate = StoragePreflightGate(
         scope = scope,
         storagePreflightChecker = storagePreflightChecker
@@ -77,7 +81,7 @@ class BatchPhotoPreflightController(
         val doneItems = snapshot.items.filter { it.status is BatchItemStatus.Done }
         if (doneItems.isEmpty()) return
 
-        val currentMode = _draftMode.value
+        val isVideo = snapshot.mediaType == BatchMediaType.VIDEO
         val now = System.currentTimeMillis()
 
         scope.launch(ioDispatcher) {
@@ -86,30 +90,58 @@ class BatchPhotoPreflightController(
                     val done = item.status as BatchItemStatus.Done
                     val uriStr = done.outputData.outputIdentifier
                     val parsedUri = uriStr.toUri()
-                    val metadata = RecentCreationsMetadataReader.readPhotoMetadata(
-                        context = currentContext,
-                        uri = parsedUri,
-                        knownWidth = done.outputData.outputWidth,
-                        knownHeight = done.outputData.outputHeight,
-                        knownSize = done.outputData.outputSize
-                    )
-                    RecentCreation(
-                        id = RecentCreation.generateId(uriStr),
-                        outputUri = uriStr,
-                        mediaType = RecentCreationMediaType.PHOTO,
-                        origin = RecentCreationOrigin.BATCH_PHOTO,
-                        outputMode = currentMode.name,
-                        mimeType = metadata.mimeType ?: "image/jpeg",
-                        displayName = metadata.displayName,
-                        sizeBytes = metadata.sizeBytes ?: done.outputData.outputSize,
-                        width = metadata.width ?: done.outputData.outputWidth,
-                        height = metadata.height ?: done.outputData.outputHeight,
-                        durationMs = null,
-                        videoPartIndex = null,
-                        videoPartCount = null,
-                        createdAtEpochMs = now + index,
-                        availability = RecentCreationAvailability.AVAILABLE
-                    )
+
+                    if (isVideo) {
+                        val metadata = RecentCreationsMetadataReader.readVideoMetadata(
+                            context = currentContext,
+                            uri = parsedUri,
+                            knownDurationMs = done.outputData.outputDurationMs ?: item.durationMs ?: 0L,
+                            knownWidth = done.outputData.outputWidth,
+                            knownHeight = done.outputData.outputHeight
+                        )
+                        RecentCreation(
+                            id = RecentCreation.generateId(uriStr),
+                            outputUri = uriStr,
+                            mediaType = RecentCreationMediaType.VIDEO,
+                            origin = RecentCreationOrigin.BATCH_VIDEO,
+                            outputMode = _draftVideoMode.value.name,
+                            mimeType = metadata.mimeType ?: "video/mp4",
+                            displayName = metadata.displayName,
+                            sizeBytes = metadata.sizeBytes ?: done.outputData.outputSize,
+                            width = metadata.width ?: done.outputData.outputWidth,
+                            height = metadata.height ?: done.outputData.outputHeight,
+                            durationMs = metadata.durationMs ?: done.outputData.outputDurationMs ?: item.durationMs,
+                            videoPartIndex = null,
+                            videoPartCount = null,
+                            createdAtEpochMs = now + index,
+                            availability = RecentCreationAvailability.AVAILABLE
+                        )
+                    } else {
+                        val metadata = RecentCreationsMetadataReader.readPhotoMetadata(
+                            context = currentContext,
+                            uri = parsedUri,
+                            knownWidth = done.outputData.outputWidth,
+                            knownHeight = done.outputData.outputHeight,
+                            knownSize = done.outputData.outputSize
+                        )
+                        RecentCreation(
+                            id = RecentCreation.generateId(uriStr),
+                            outputUri = uriStr,
+                            mediaType = RecentCreationMediaType.PHOTO,
+                            origin = RecentCreationOrigin.BATCH_PHOTO,
+                            outputMode = _draftMode.value.name,
+                            mimeType = metadata.mimeType ?: "image/jpeg",
+                            displayName = metadata.displayName,
+                            sizeBytes = metadata.sizeBytes ?: done.outputData.outputSize,
+                            width = metadata.width ?: done.outputData.outputWidth,
+                            height = metadata.height ?: done.outputData.outputHeight,
+                            durationMs = null,
+                            videoPartIndex = null,
+                            videoPartCount = null,
+                            createdAtEpochMs = now + index,
+                            availability = RecentCreationAvailability.AVAILABLE
+                        )
+                    }
                 }
                 repo.recordAllIfAbsent(creations)
             } catch (cancellation: CancellationException) {
@@ -120,18 +152,24 @@ class BatchPhotoPreflightController(
         }
     }
 
-    fun initializeQueue(identifiers: List<String>) {
+    fun initializeQueue(
+        identifiers: List<String>,
+        mediaType: BatchMediaType = BatchMediaType.PHOTO,
+        durationMap: Map<String, Long> = emptyMap()
+    ) {
         preflightGate.clearAll()
         _draftMode.value = PhotoQualityMode.STATUS_HD
+        _draftVideoMode.value = QualityMode.FULL_HD
         scope.launch {
+            val typeLabel = if (mediaType == BatchMediaType.VIDEO) "videos" else "photos"
             if (identifiers.size > 10) {
-                _uiEvents.value = BatchPhotoUiEvent.ShowMessage("StatusHD can prepare up to 10 photos at once.")
+                _uiEvents.value = BatchPhotoUiEvent.ShowMessage("FrameForge can prepare up to 10 $typeLabel at once.")
                 return@launch
             }
 
-            val success = runner.initializeQueue(identifiers)
+            val success = runner.initializeQueue(identifiers, mediaType, durationMap)
             if (!success && identifiers.isNotEmpty() && identifiers.size == 1) {
-                _uiEvents.value = BatchPhotoUiEvent.ShowMessage("Select at least 2 photos for a batch.")
+                _uiEvents.value = BatchPhotoUiEvent.ShowMessage("Select at least 2 $typeLabel for a batch.")
             }
         }
     }
@@ -142,10 +180,20 @@ class BatchPhotoPreflightController(
         _draftMode.value = mode
     }
 
-    fun startBatch(mode: PhotoQualityMode) {
+    fun setDraftVideoMode(mode: QualityMode) {
+        if (_snapshot.value?.state != BatchState.Draft || preflightGate.isChecking.value) return
+        preflightGate.dismissPrompt()
+        _draftVideoMode.value = mode
+    }
+
+    fun startBatch(photoMode: PhotoQualityMode? = null, videoMode: QualityMode? = null) {
         val current = _snapshot.value ?: return
         if (current.state != BatchState.Draft || current.items.size < 2) return
-        _draftMode.value = mode
+
+        if (photoMode != null) _draftMode.value = photoMode
+        if (videoMode != null) _draftVideoMode.value = videoMode
+
+        val isVideo = current.mediaType == BatchMediaType.VIDEO
 
         preflightGate.requestStart(
             canStart = {
@@ -155,17 +203,33 @@ class BatchPhotoPreflightController(
             estimateRequired = {
                 val items = _snapshot.value?.items.orEmpty()
                     .take(StorageEstimatePolicy.MAX_BATCH_ITEMS)
-                val inputs = items.map { item ->
-                    PhotoEstimateInput(
-                        sourceSizeBytes = sourceSizeProvider.querySizeBytes(item.sourceIdentifier)
-                    )
+                if (isVideo) {
+                    val inputs = items.map { item ->
+                        VideoEstimateInput(
+                            sourceSizeBytes = sourceSizeProvider.querySizeBytes(item.sourceIdentifier),
+                            durationMs = item.durationMs ?: 15000L,
+                            width = 1080,
+                            height = 1920,
+                            sourceBitrateKbps = _draftVideoMode.value.bitRateKbps,
+                            isPortrait = true,
+                            mode = _draftVideoMode.value
+                        )
+                    }
+                    StorageEstimatePolicy.estimateBatchVideos(inputs)
+                } else {
+                    val inputs = items.map { item ->
+                        PhotoEstimateInput(
+                            sourceSizeBytes = sourceSizeProvider.querySizeBytes(item.sourceIdentifier)
+                        )
+                    }
+                    StorageEstimatePolicy.estimateBatchPhotos(inputs, _draftMode.value)
                 }
-                StorageEstimatePolicy.estimateBatchPhotos(inputs, _draftMode.value)
             },
             onProceed = {
-                val modeToRun = _draftMode.value
+                val pMode = _draftMode.value
+                val vMode = _draftVideoMode.value
                 scope.launch(ioDispatcher) {
-                    runner.start(modeToRun)
+                    runner.start(pMode, vMode)
                 }
             }
         )
@@ -194,6 +258,7 @@ class BatchPhotoPreflightController(
     fun reset() {
         preflightGate.clearAll()
         _draftMode.value = PhotoQualityMode.STATUS_HD
+        _draftVideoMode.value = QualityMode.FULL_HD
         scope.launch {
             runner.initializeQueue(emptyList())
             _snapshot.value = null
@@ -216,7 +281,7 @@ class BatchPhotoViewModel @JvmOverloads constructor(
 
     private val controller = BatchPhotoPreflightController(
         scope = viewModelScope,
-        runner = BatchPhotoRunner(preparer),
+        runner = BatchPhotoRunner(preparer, application),
         sourceSizeProvider = sourceSizeProvider,
         storagePreflightChecker = StoragePreflightChecker(availableStorageProvider),
         ioDispatcher = ioDispatcher,
@@ -227,13 +292,20 @@ class BatchPhotoViewModel @JvmOverloads constructor(
     val snapshot: StateFlow<BatchPhotoQueueSnapshot?> = controller.snapshot
     val uiEvents: StateFlow<BatchPhotoUiEvent?> = controller.uiEvents
     val draftMode: StateFlow<PhotoQualityMode> = controller.draftMode
+    val draftVideoMode: StateFlow<QualityMode> = controller.draftVideoMode
     val preflightPrompt: StateFlow<StoragePreflightPrompt?> = controller.preflightPrompt
     val isCheckingStorage: StateFlow<Boolean> = controller.isCheckingStorage
     val lowStorageWarning: StateFlow<StorageLowWarning?> = controller.lowStorageWarning
 
-    fun initializeQueue(identifiers: List<String>) = controller.initializeQueue(identifiers)
+    fun initializeQueue(
+        identifiers: List<String>,
+        mediaType: BatchMediaType = BatchMediaType.PHOTO,
+        durationMap: Map<String, Long> = emptyMap()
+    ) = controller.initializeQueue(identifiers, mediaType, durationMap)
+
     fun setDraftMode(mode: PhotoQualityMode) = controller.setDraftMode(mode)
-    fun startBatch(mode: PhotoQualityMode) = controller.startBatch(mode)
+    fun setDraftVideoMode(mode: QualityMode) = controller.setDraftVideoMode(mode)
+    fun startBatch(photoMode: PhotoQualityMode? = null, videoMode: QualityMode? = null) = controller.startBatch(photoMode, videoMode)
     fun continueAfterUnavailableStorage() = controller.continueAfterUnavailableStorage()
     fun dismissStoragePrompt() = controller.dismissStoragePrompt()
     fun stopAfterCurrent() = controller.stopAfterCurrent()

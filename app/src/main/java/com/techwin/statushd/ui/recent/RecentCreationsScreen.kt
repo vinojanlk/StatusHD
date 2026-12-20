@@ -763,6 +763,7 @@ private fun RecentCreationCard(
                     RecentCreationOrigin.SINGLE_PHOTO -> "Single Photo"
                     RecentCreationOrigin.BATCH_PHOTO -> "Batch Photo"
                     RecentCreationOrigin.VIDEO -> "Video"
+                    RecentCreationOrigin.BATCH_VIDEO -> "Batch Video"
                 }
                 TonalBadge(text = originLabel)
 

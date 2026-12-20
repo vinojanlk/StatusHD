@@ -9,7 +9,6 @@ import android.view.TextureView
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -34,24 +33,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,11 +61,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -76,7 +71,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -84,9 +78,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.techwin.statushd.R
 import com.techwin.statushd.VideoTrimPolicy
-import com.techwin.statushd.VideoTrimRange
 import com.techwin.statushd.VideoTrimStudioState
-import com.techwin.statushd.ui.components.FlowDeckMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -270,39 +262,28 @@ fun VideoTrimStudio(
                             .fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        VideoPreviewSurface(
+                        InVideoPreviewFrame(
                             onSurfaceAvailable = { texture ->
                                 surfaceTextureRef = texture
                                 mediaPlayer?.setSurface(Surface(texture))
                             },
+                            startMs = startMs,
+                            endMs = endMs,
+                            durationMs = durationMs,
+                            onAdjustStart = handleAdjustStart,
+                            onAdjustEnd = handleAdjustEnd,
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(1.2f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Color.Black)
                         )
 
                         Column(
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(0.8f)
                                 .fillMaxHeight()
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            TrimInfoCard(
-                                startMs = startMs,
-                                endMs = endMs,
-                                durationMs = durationMs
-                            )
-
-                            VideoTrimRangeControl(
-                                startMs = startMs,
-                                endMs = endMs,
-                                durationMs = durationMs,
-                                onAdjustStart = handleAdjustStart,
-                                onAdjustEnd = handleAdjustEnd
-                            )
-
                             ActionControlsRow(
                                 isPlaying = isPlaying,
                                 isTrimActive = isTrimActive,
@@ -329,30 +310,19 @@ fun VideoTrimStudio(
                 ) {
                     StudioHeader(onClose = onClose)
 
-                    VideoPreviewSurface(
+                    InVideoPreviewFrame(
                         onSurfaceAvailable = { texture ->
                             surfaceTextureRef = texture
                             mediaPlayer?.setSurface(Surface(texture))
                         },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 220.dp, max = 320.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Color.Black)
-                    )
-
-                    TrimInfoCard(
-                        startMs = startMs,
-                        endMs = endMs,
-                        durationMs = durationMs
-                    )
-
-                    VideoTrimRangeControl(
                         startMs = startMs,
                         endMs = endMs,
                         durationMs = durationMs,
                         onAdjustStart = handleAdjustStart,
-                        onAdjustEnd = handleAdjustEnd
+                        onAdjustEnd = handleAdjustEnd,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 280.dp, max = 400.dp)
                     )
 
                     ActionControlsRow(
@@ -409,6 +379,44 @@ private fun StudioHeader(
 }
 
 @Composable
+private fun InVideoPreviewFrame(
+    onSurfaceAvailable: (SurfaceTexture) -> Unit,
+    startMs: Long,
+    endMs: Long,
+    durationMs: Long,
+    onAdjustStart: (Long) -> Unit,
+    onAdjustEnd: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color.Black)
+    ) {
+        VideoPreviewSurface(
+            onSurfaceAvailable = onSurfaceAvailable,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        InVideoTrimHeaderOverlay(
+            startMs = startMs,
+            endMs = endMs,
+            durationMs = durationMs,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+
+        InVideoTrimBottomOverlay(
+            startMs = startMs,
+            endMs = endMs,
+            durationMs = durationMs,
+            onAdjustStart = onAdjustStart,
+            onAdjustEnd = onAdjustEnd,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
+}
+
+@Composable
 private fun VideoPreviewSurface(
     onSurfaceAvailable: (SurfaceTexture) -> Unit,
     modifier: Modifier = Modifier
@@ -448,13 +456,12 @@ private fun VideoPreviewSurface(
     }
 }
 
-
-
 @Composable
-private fun TrimInfoCard(
+private fun InVideoTrimHeaderOverlay(
     startMs: Long,
     endMs: Long,
-    durationMs: Long
+    durationMs: Long,
+    modifier: Modifier = Modifier
 ) {
     val selectedMs = (endMs - startMs).coerceAtLeast(0L)
     val startStr = VideoTrimPolicy.formatTimestamp(startMs)
@@ -462,64 +469,87 @@ private fun TrimInfoCard(
     val selectedStr = VideoTrimPolicy.formatTimestamp(selectedMs)
     val selectedSpoken = VideoTrimPolicy.formatSpokenTimestamp(selectedMs)
 
-    OutlinedCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = Color.Black.copy(alpha = 0.60f),
+        contentColor = Color.White,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Selected duration: $selectedSpoken"
+                    liveRegion = LiveRegionMode.Polite
+                },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+            Text(
+                text = "${stringResource(R.string.video_trim_label_start)}: $startStr",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.9f)
+            )
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
             ) {
                 Text(
-                    text = "${stringResource(R.string.video_trim_label_start)}: $startStr",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "${stringResource(R.string.video_trim_label_end)}: $endStr",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = selectedStr,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = "Selected duration: $selectedSpoken"
-                        liveRegion = LiveRegionMode.Polite
-                    },
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.video_trim_label_selected),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = selectedStr,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+            Text(
+                text = "${stringResource(R.string.video_trim_label_end)}: $endStr",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.9f)
+            )
         }
     }
 }
 
 @Composable
-private fun VideoTrimRangeControl(
+private fun InVideoTrimBottomOverlay(
     startMs: Long,
     endMs: Long,
     durationMs: Long,
     onAdjustStart: (Long) -> Unit,
-    onAdjustEnd: (Long) -> Unit
+    onAdjustEnd: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = Color.Black.copy(alpha = 0.65f),
+        contentColor = Color.White,
+        shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
+    ) {
+        InVideoTrimBar(
+            startMs = startMs,
+            endMs = endMs,
+            durationMs = durationMs,
+            onAdjustStart = onAdjustStart,
+            onAdjustEnd = onAdjustEnd,
+            modifier = Modifier.padding(vertical = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun InVideoTrimBar(
+    startMs: Long,
+    endMs: Long,
+    durationMs: Long,
+    onAdjustStart: (Long) -> Unit,
+    onAdjustEnd: (Long) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
@@ -531,141 +561,149 @@ private fun VideoTrimRangeControl(
     val startSpoken = VideoTrimPolicy.formatSpokenTimestamp(startMs)
     val endSpoken = VideoTrimPolicy.formatSpokenTimestamp(endMs)
 
-    OutlinedCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .padding(horizontal = 20.dp),
+        contentAlignment = Alignment.CenterStart
     ) {
-        BoxWithConstraints(
+        val trackWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
+
+        // Track background
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 20.dp)
-                .height(48.dp),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            val trackWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color.White.copy(alpha = 0.30f))
+        )
 
-            // Track background
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            )
+        // Active trim selection highlight
+        val activeStartOffset = maxWidth * startFraction
+        val activeWidth = maxWidth * (endFraction - startFraction)
+        Box(
+            modifier = Modifier
+                .offset(x = activeStartOffset)
+                .width(activeWidth.coerceAtLeast(0.dp))
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(MaterialTheme.colorScheme.primary)
+        )
 
-            // Active trim selection highlight
-            val activeStartOffset = maxWidth * startFraction
-            val activeWidth = maxWidth * (endFraction - startFraction)
-            Box(
-                modifier = Modifier
-                    .offset(x = activeStartOffset)
-                    .width(activeWidth.coerceAtLeast(0.dp))
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(MaterialTheme.colorScheme.primary)
-            )
+        // Start Handle
+        var startDragPx by remember { mutableFloatStateOf(0f) }
 
-            // Start Handle
-            val startHandleOffset = maxWidth * startFraction - 20.dp
-            Surface(
-                modifier = Modifier
-                    .offset(x = startHandleOffset.coerceAtLeast(0.dp))
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .pointerInput(durationMs, trackWidthPx, isRtl) {
-                        detectDragGestures { change, dragAmount ->
+        val startHandleOffset = (maxWidth * startFraction - 20.dp).coerceAtLeast(0.dp)
+        Surface(
+            modifier = Modifier
+                .offset(x = startHandleOffset)
+                .size(40.dp)
+                .clip(CircleShape)
+                .pointerInput(durationMs, trackWidthPx, isRtl) {
+                    detectDragGestures(
+                        onDragStart = {
+                            startDragPx = trackWidthPx * startFraction
+                        },
+                        onDrag = { change, dragAmount ->
                             change.consume()
-                            val currentPx = trackWidthPx * startFraction + dragAmount.x
-                            val newMs = VideoTrimPolicy.mapPositionToMs(currentPx, trackWidthPx, durationMs, isRtl)
+                            startDragPx += dragAmount.x
+                            val newMs = VideoTrimPolicy.mapPositionToMs(startDragPx, trackWidthPx, durationMs, isRtl)
                             onAdjustStart(newMs)
                         }
-                    }
-                    .semantics {
-                        contentDescription = "Trim start time: $startSpoken"
-                        stateDescription = startStr
-                        customActions = listOf(
-                            CustomAccessibilityAction("Increase start by 1 second") {
-                                onAdjustStart(startMs + 1000L)
-                                true
-                            },
-                            CustomAccessibilityAction("Decrease start by 1 second") {
-                                onAdjustStart(startMs - 1000L)
-                                true
-                            },
-                            CustomAccessibilityAction("Increase start by 0.1 second") {
-                                onAdjustStart(startMs + 100L)
-                                true
-                            },
-                            CustomAccessibilityAction("Decrease start by 0.1 second") {
-                                onAdjustStart(startMs - 100L)
-                                true
-                            }
-                        )
-                    },
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                shadowElevation = 4.dp
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Box(
-                        modifier = Modifier
-                            .size(12.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onPrimary)
                     )
                 }
+                .semantics {
+                    contentDescription = "Trim start time: $startSpoken"
+                    stateDescription = startStr
+                    customActions = listOf(
+                        CustomAccessibilityAction("Increase start by 1 second") {
+                            onAdjustStart(startMs + 1000L)
+                            true
+                        },
+                        CustomAccessibilityAction("Decrease start by 1 second") {
+                            onAdjustStart(startMs - 1000L)
+                            true
+                        },
+                        CustomAccessibilityAction("Increase start by 0.1 second") {
+                            onAdjustStart(startMs + 100L)
+                            true
+                        },
+                        CustomAccessibilityAction("Decrease start by 0.1 second") {
+                            onAdjustStart(startMs - 100L)
+                            true
+                        }
+                    )
+                },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary,
+            shadowElevation = 6.dp
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onPrimary)
+                )
             }
+        }
 
-            // End Handle
-            val endHandleOffset = maxWidth * endFraction - 20.dp
-            Surface(
-                modifier = Modifier
-                    .offset(x = endHandleOffset.coerceIn(0.dp, maxWidth - 40.dp))
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .pointerInput(durationMs, trackWidthPx, isRtl) {
-                        detectDragGestures { change, dragAmount ->
+        // End Handle
+        var endDragPx by remember { mutableFloatStateOf(0f) }
+
+        val endHandleOffset = (maxWidth * endFraction - 20.dp).coerceIn(0.dp, maxWidth - 40.dp)
+        Surface(
+            modifier = Modifier
+                .offset(x = endHandleOffset)
+                .size(40.dp)
+                .clip(CircleShape)
+                .pointerInput(durationMs, trackWidthPx, isRtl) {
+                    detectDragGestures(
+                        onDragStart = {
+                            endDragPx = trackWidthPx * endFraction
+                        },
+                        onDrag = { change, dragAmount ->
                             change.consume()
-                            val currentPx = trackWidthPx * endFraction + dragAmount.x
-                            val newMs = VideoTrimPolicy.mapPositionToMs(currentPx, trackWidthPx, durationMs, isRtl)
+                            endDragPx += dragAmount.x
+                            val newMs = VideoTrimPolicy.mapPositionToMs(endDragPx, trackWidthPx, durationMs, isRtl)
                             onAdjustEnd(newMs)
                         }
-                    }
-                    .semantics {
-                        contentDescription = "Trim end time: $endSpoken"
-                        stateDescription = endStr
-                        customActions = listOf(
-                            CustomAccessibilityAction("Increase end by 1 second") {
-                                onAdjustEnd(endMs + 1000L)
-                                true
-                            },
-                            CustomAccessibilityAction("Decrease end by 1 second") {
-                                onAdjustEnd(endMs - 1000L)
-                                true
-                            },
-                            CustomAccessibilityAction("Increase end by 0.1 second") {
-                                onAdjustEnd(endMs + 100L)
-                                true
-                            },
-                            CustomAccessibilityAction("Decrease end by 0.1 second") {
-                                onAdjustEnd(endMs - 100L)
-                                true
-                            }
-                        )
-                    },
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                shadowElevation = 4.dp
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Box(
-                        modifier = Modifier
-                            .size(12.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onPrimary)
                     )
                 }
+                .semantics {
+                    contentDescription = "Trim end time: $endSpoken"
+                    stateDescription = endStr
+                    customActions = listOf(
+                        CustomAccessibilityAction("Increase end by 1 second") {
+                            onAdjustEnd(endMs + 1000L)
+                            true
+                        },
+                        CustomAccessibilityAction("Decrease end by 1 second") {
+                            onAdjustEnd(endMs - 1000L)
+                            true
+                        },
+                        CustomAccessibilityAction("Increase end by 0.1 second") {
+                            onAdjustEnd(endMs + 100L)
+                            true
+                        },
+                        CustomAccessibilityAction("Decrease end by 0.1 second") {
+                            onAdjustEnd(endMs - 100L)
+                            true
+                        }
+                    )
+                },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary,
+            shadowElevation = 6.dp
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onPrimary)
+                )
             }
         }
     }
