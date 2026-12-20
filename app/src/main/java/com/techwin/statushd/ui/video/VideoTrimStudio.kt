@@ -427,7 +427,6 @@ fun VideoTrimStudio(
                                 onSetVolumeBalance = onSetVolumeBalance,
                                 onSetPlaybackSpeed = onSetPlaybackSpeed
                             )
-
                             ActionControlsRow(
                                 onResetTrim = handleReset,
                                 onPrepareTrimmed = {
@@ -611,7 +610,6 @@ private fun InVideoPreviewFrame(
                 }
             }
         }
-
         InVideoTrimHeaderOverlay(
             startMs = startMs,
             endMs = endMs,
@@ -915,7 +913,6 @@ private fun InVideoTrimBar(
 
         // Start Handle
         var startDragPx by remember { mutableFloatStateOf(0f) }
-
         Surface(
             modifier = Modifier
                 .offset(x = startHandleOffset)
