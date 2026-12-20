@@ -353,44 +353,25 @@ fun RecentCreationsScreen(
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
                     )
                 } else {
-                    TopAppBar(
-                        title = {
-                            Text(
-                                text = "Recent creations",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                        },
-                        navigationIcon = {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        if (allCreations.isNotEmpty()) {
                             IconButton(
-                                onClick = onBack,
+                                onClick = { showClearDialog = true },
                                 modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Back",
+                                    imageVector = Icons.Default.DeleteSweep,
+                                    contentDescription = "Clear all creations",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                        },
-                        actions = {
-                            if (allCreations.isNotEmpty()) {
-                                IconButton(
-                                    onClick = { showClearDialog = true },
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.DeleteSweep,
-                                        contentDescription = "Clear all creations",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.background
-                        )
-                    )
+                        }
+                    }
                 }
             }
         },
@@ -434,15 +415,61 @@ fun RecentCreationsScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 32.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (allCreations.isEmpty()) {
-                        EmptyState(
-                            icon = Icons.Default.History,
-                            title = "No creations yet",
-                            description = "Prepared photos and videos will appear here."
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(24.dp)
+                        ) {
+                            EmptyState(
+                                icon = Icons.Default.History,
+                                title = "No creations yet",
+                                description = "Your prepared photos and videos will appear here."
+                            )
+                            Button(
+                                onClick = onBack,
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text("Create something")
+                            }
+                        }
+                    } else if (selectedFilter == RecentCreationsPolicy.Filter.PHOTOS) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(24.dp)
+                        ) {
+                            EmptyState(
+                                icon = Icons.Default.Image,
+                                title = "No prepared photos yet",
+                                description = ""
+                            )
+                            Button(
+                                onClick = onBack,
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text("Prepare a photo")
+                            }
+                        }
+                    } else if (selectedFilter == RecentCreationsPolicy.Filter.VIDEOS) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(24.dp)
+                        ) {
+                            EmptyState(
+                                icon = Icons.Default.Videocam,
+                                title = "No prepared videos yet",
+                                description = ""
+                            )
+                            Button(
+                                onClick = onBack,
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text("Prepare a video")
+                            }
+                        }
                     } else {
                         EmptyState(
                             icon = Icons.Default.FilterList,

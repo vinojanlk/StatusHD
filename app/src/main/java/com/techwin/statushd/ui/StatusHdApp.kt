@@ -199,23 +199,6 @@ fun StatusHdApp(
                     )
                 },
                 actions = {
-                    IconButton(
-                        onClick = {
-                            applyNavState(
-                                FrameForgeNavigationPolicy.selectLibrarySection(
-                                    current = navState,
-                                    section = LibrarySection.RECENT_CREATIONS
-                                )
-                            )
-                        },
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.History,
-                            contentDescription = "Recent creations",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                     ThemeModeOrb(
                         selectedMode = currentThemeMode,
                         onSelectMode = { mode -> appearanceViewModel.setThemeMode(mode) }
