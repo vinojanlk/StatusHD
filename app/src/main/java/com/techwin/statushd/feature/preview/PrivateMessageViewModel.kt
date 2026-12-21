@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 enum class MessageSourceFilter {
     ALL,
@@ -21,8 +22,27 @@ class PrivateMessageViewModel(
     application: Application
 ) : AndroidViewModel(application) {
 
+    private val collectionRepo = PrivateInboxCollectionRepository.getInstance(application)
+
     private val _isAccessGranted = MutableStateFlow(false)
     val isAccessGranted: StateFlow<Boolean> = _isAccessGranted.asStateFlow()
+
+    val isUserCollectionEnabled: StateFlow<Boolean> = collectionRepo.isCollectionEnabled.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000L),
+        initialValue = false
+    )
+
+    val collectionState: StateFlow<PrivateInboxCollectionState> = combine(
+        _isAccessGranted,
+        isUserCollectionEnabled
+    ) { granted, userEnabled ->
+        PrivateInboxCollectionPolicy.calculateState(granted, userEnabled)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000L),
+        initialValue = PrivateInboxCollectionState.DISABLED
+    )
 
     private val _sourceFilter = MutableStateFlow(MessageSourceFilter.ALL)
     val sourceFilter: StateFlow<MessageSourceFilter> = _sourceFilter.asStateFlow()
@@ -85,6 +105,16 @@ class PrivateMessageViewModel(
         if (!granted) {
             PrivateMessagePreviewStore.onPermissionRevoked()
             _selectedConversationId.value = null
+        }
+    }
+
+    fun setCollectionEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            collectionRepo.setCollectionEnabled(enabled)
+            if (!enabled) {
+                PrivateMessagePreviewStore.clearPreviews()
+                _selectedConversationId.value = null
+            }
         }
     }
 

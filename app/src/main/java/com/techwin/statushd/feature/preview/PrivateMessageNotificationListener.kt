@@ -3,6 +3,7 @@ package com.techwin.statushd.feature.preview
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import kotlinx.coroutines.flow.firstOrNull
 
 class PrivateMessageNotificationListener : NotificationListenerService() {
 
@@ -22,6 +23,17 @@ class PrivateMessageNotificationListener : NotificationListenerService() {
         if (sbn == null) return
 
         try {
+            val repo = PrivateInboxCollectionRepository.getInstance(applicationContext)
+            val isUserEnabled = kotlinx.coroutines.runBlocking {
+                repo.isCollectionEnabled.firstOrNull() ?: false
+            }
+            val isAccessGranted = PrivateMessageAccessPolicy.isNotificationAccessGranted(applicationContext)
+
+            val state = PrivateInboxCollectionPolicy.calculateState(isAccessGranted, isUserEnabled)
+            if (state != PrivateInboxCollectionState.ENABLED) {
+                return
+            }
+
             val previews = PrivateMessageNotificationParser.parse(sbn)
             previews.forEach { preview ->
                 PrivateMessagePreviewStore.addOrUpdatePreview(preview)

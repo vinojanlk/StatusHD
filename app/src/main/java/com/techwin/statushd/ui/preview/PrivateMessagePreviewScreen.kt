@@ -35,9 +35,9 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -81,6 +81,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.techwin.statushd.feature.preview.MessageSource
 import com.techwin.statushd.feature.preview.MessageSourceFilter
+import com.techwin.statushd.feature.preview.PrivateInboxCollectionPolicy
+import com.techwin.statushd.feature.preview.PrivateInboxCollectionState
 import com.techwin.statushd.feature.preview.PrivateInboxConversation
 import com.techwin.statushd.feature.preview.PrivateInboxSort
 import com.techwin.statushd.feature.preview.PrivateInboxTimeFilter
@@ -102,6 +104,7 @@ fun PrivateMessagePreviewScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val isAccessGranted by viewModel.isAccessGranted.collectAsState()
+    val collectionState by viewModel.collectionState.collectAsState()
     val sourceFilter by viewModel.sourceFilter.collectAsState()
     val timeFilter by viewModel.timeFilter.collectAsState()
     val sortOrder by viewModel.sortOrder.collectAsState()
@@ -215,347 +218,328 @@ fun PrivateMessagePreviewScreen(
                 }
             }
 
-            if (!isAccessGranted) {
-                // Access Disabled Onboarding View
-                Card(
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
+            // Prominent Collection ON/OFF Control Switch Card
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.size(56.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.NotificationsActive,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                        }
-
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Notification Access Required",
+                            text = "Private Inbox",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-
+                        val statusText = when (collectionState) {
+                            PrivateInboxCollectionState.ENABLED -> "Capturing new WhatsApp notifications."
+                            PrivateInboxCollectionState.DISABLED -> "Paused. New messages will not be collected."
+                            PrivateInboxCollectionState.PERMISSION_REQUIRED -> "Notification access required to capture messages."
+                        }
                         Text(
-                            text = "FrameForge can display available WhatsApp notification messages without opening the conversation.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
+                            text = statusText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (collectionState == PrivateInboxCollectionState.ENABLED) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                         )
+                    }
 
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Security,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    text = "FrameForge will only process supported WhatsApp notifications and will not upload message text.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Switch(
+                        checked = collectionState == PrivateInboxCollectionState.ENABLED,
+                        onCheckedChange = { checked ->
+                            if (collectionState == PrivateInboxCollectionState.PERMISSION_REQUIRED) {
+                                try {
+                                    context.startActivity(PrivateMessageAccessPolicy.buildNotificationAccessSettingsIntent())
+                                } catch (_: Exception) {}
+                            } else {
+                                viewModel.setCollectionEnabled(checked)
                             }
                         }
+                    )
+                }
+            }
 
+            // Compact Collapsible Privacy Settings Row
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { viewModel.setPrivacySettingsExpanded(!isPrivacyExpanded) },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            OutlinedButton(
-                                onClick = onBack,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp),
-                                shape = RoundedCornerShape(14.dp)
+                            Icon(
+                                imageVector = if (isAccessGranted) Icons.Default.CheckCircle else Icons.Default.Security,
+                                contentDescription = null,
+                                tint = if (isAccessGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = if (isAccessGranted) "Notification listener active" else "Listener access inactive",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Privacy & Settings",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Icon(
+                                imageVector = if (isPrivacyExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = "Expand privacy settings",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(visible = isPrivacyExpanded) {
+                        Column(
+                            modifier = Modifier.padding(top = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Not now")
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Protect screen from screenshots",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = isScreenshotProtected,
+                                    onCheckedChange = { isScreenshotProtected = it }
+                                )
                             }
-                            Button(
+
+                            Text(
+                                text = "Reading a notification preview does not open the WhatsApp conversation. Previews remain in memory and clear when the app process stops.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            TextButton(
                                 onClick = {
                                     try {
                                         context.startActivity(PrivateMessageAccessPolicy.buildNotificationAccessSettingsIntent())
                                     } catch (_: Exception) {}
                                 },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp),
-                                shape = RoundedCornerShape(14.dp)
+                                modifier = Modifier.align(Alignment.End)
                             ) {
-                                Text("Enable access")
+                                Text("Android Notification Settings", style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
                 }
-            } else {
-                // Compact Collapsible Privacy Settings Row
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { viewModel.setPrivacySettingsExpanded(!isPrivacyExpanded) },
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "Notification listener active",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
+            }
 
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "Privacy & Settings",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Icon(
-                                    imageVector = if (isPrivacyExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                    contentDescription = "Expand privacy settings",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
+            // Search Bar & Sort Dropdown Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { viewModel.setSearchQuery(it) },
+                    placeholder = { Text("Search conversations or messages", style = MaterialTheme.typography.bodyMedium) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search") },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { viewModel.setSearchQuery("") }) {
+                                Icon(Icons.Default.Clear, contentDescription = "Clear search")
                             }
                         }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                )
 
-                        AnimatedVisibility(visible = isPrivacyExpanded) {
-                            Column(
-                                modifier = Modifier.padding(top = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Lock,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = "Protect screen from screenshots",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Switch(
-                                        checked = isScreenshotProtected,
-                                        onCheckedChange = { isScreenshotProtected = it }
-                                    )
-                                }
-
-                                Text(
-                                    text = "Reading a notification preview does not open the WhatsApp conversation. Previews remain in memory and clear when the app process stops.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-
-                                TextButton(
-                                    onClick = {
-                                        try {
-                                            context.startActivity(PrivateMessageAccessPolicy.buildNotificationAccessSettingsIntent())
-                                        } catch (_: Exception) {}
-                                    },
-                                    modifier = Modifier.align(Alignment.End)
-                                ) {
-                                    Text("Android Notification Settings", style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Search Bar & Sort Dropdown Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { viewModel.setSearchQuery(it) },
-                        placeholder = { Text("Search conversations or messages", style = MaterialTheme.typography.bodyMedium) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search") },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { viewModel.setSearchQuery("") }) {
-                                    Icon(Icons.Default.Clear, contentDescription = "Clear search")
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    Box {
-                        IconButton(
-                            onClick = { showSortMenu = true },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort conversations", tint = MaterialTheme.colorScheme.primary)
-                        }
-
-                        DropdownMenu(
-                            expanded = showSortMenu,
-                            onDismissRequest = { showSortMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Newest first") },
-                                onClick = {
-                                    viewModel.setSortOrder(PrivateInboxSort.NEWEST_FIRST)
-                                    showSortMenu = false
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Oldest first") },
-                                onClick = {
-                                    viewModel.setSortOrder(PrivateInboxSort.OLDEST_FIRST)
-                                    showSortMenu = false
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Most messages") },
-                                onClick = {
-                                    viewModel.setSortOrder(PrivateInboxSort.MOST_MESSAGES)
-                                    showSortMenu = false
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Name A–Z") },
-                                onClick = {
-                                    viewModel.setSortOrder(PrivateInboxSort.NAME_ASCENDING)
-                                    showSortMenu = false
-                                }
-                            )
-                        }
-                    }
-                }
-
-                // Source & Time Filters Row
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    // Source filters
-                    FilterChip(
-                        selected = sourceFilter == MessageSourceFilter.ALL,
-                        onClick = { viewModel.setSourceFilter(MessageSourceFilter.ALL) },
-                        label = { Text("All App Sources") }
-                    )
-                    FilterChip(
-                        selected = sourceFilter == MessageSourceFilter.WHATSAPP,
-                        onClick = { viewModel.setSourceFilter(MessageSourceFilter.WHATSAPP) },
-                        label = { Text("WhatsApp") }
-                    )
-                    FilterChip(
-                        selected = sourceFilter == MessageSourceFilter.WHATSAPP_BUSINESS,
-                        onClick = { viewModel.setSourceFilter(MessageSourceFilter.WHATSAPP_BUSINESS) },
-                        label = { Text("Business") }
-                    )
-
-                    // Time filters
-                    FilterChip(
-                        selected = timeFilter == PrivateInboxTimeFilter.TODAY,
-                        onClick = { viewModel.setTimeFilter(if (timeFilter == PrivateInboxTimeFilter.TODAY) PrivateInboxTimeFilter.ALL_AVAILABLE else PrivateInboxTimeFilter.TODAY) },
-                        label = { Text("Today") }
-                    )
-                    FilterChip(
-                        selected = timeFilter == PrivateInboxTimeFilter.LAST_24_HOURS,
-                        onClick = { viewModel.setTimeFilter(if (timeFilter == PrivateInboxTimeFilter.LAST_24_HOURS) PrivateInboxTimeFilter.ALL_AVAILABLE else PrivateInboxTimeFilter.LAST_24_HOURS) },
-                        label = { Text("Last 24h") }
-                    )
-                }
-
-                // Inbox Conversation List
-                if (conversations.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.Center
+                Box {
+                    IconButton(
+                        onClick = { showSortMenu = true },
+                        modifier = Modifier.size(48.dp)
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            if (searchQuery.isNotEmpty()) {
+                        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort conversations", tint = MaterialTheme.colorScheme.primary)
+                    }
+
+                    DropdownMenu(
+                        expanded = showSortMenu,
+                        onDismissRequest = { showSortMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Newest first") },
+                            onClick = {
+                                viewModel.setSortOrder(PrivateInboxSort.NEWEST_FIRST)
+                                showSortMenu = false
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Oldest first") },
+                            onClick = {
+                                viewModel.setSortOrder(PrivateInboxSort.OLDEST_FIRST)
+                                showSortMenu = false
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Most messages") },
+                            onClick = {
+                                viewModel.setSortOrder(PrivateInboxSort.MOST_MESSAGES)
+                                showSortMenu = false
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Name A–Z") },
+                            onClick = {
+                                viewModel.setSortOrder(PrivateInboxSort.NAME_ASCENDING)
+                                showSortMenu = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            // Source & Time Filters Row
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                // Source filters
+                FilterChip(
+                    selected = sourceFilter == MessageSourceFilter.ALL,
+                    onClick = { viewModel.setSourceFilter(MessageSourceFilter.ALL) },
+                    label = { Text("All App Sources") }
+                )
+                FilterChip(
+                    selected = sourceFilter == MessageSourceFilter.WHATSAPP,
+                    onClick = { viewModel.setSourceFilter(MessageSourceFilter.WHATSAPP) },
+                    label = { Text("WhatsApp") }
+                )
+                FilterChip(
+                    selected = sourceFilter == MessageSourceFilter.WHATSAPP_BUSINESS,
+                    onClick = { viewModel.setSourceFilter(MessageSourceFilter.WHATSAPP_BUSINESS) },
+                    label = { Text("Business") }
+                )
+
+                // Time filters
+                FilterChip(
+                    selected = timeFilter == PrivateInboxTimeFilter.TODAY,
+                    onClick = { viewModel.setTimeFilter(if (timeFilter == PrivateInboxTimeFilter.TODAY) PrivateInboxTimeFilter.ALL_AVAILABLE else PrivateInboxTimeFilter.TODAY) },
+                    label = { Text("Today") }
+                )
+                FilterChip(
+                    selected = timeFilter == PrivateInboxTimeFilter.LAST_24_HOURS,
+                    onClick = { viewModel.setTimeFilter(if (timeFilter == PrivateInboxTimeFilter.LAST_24_HOURS) PrivateInboxTimeFilter.ALL_AVAILABLE else PrivateInboxTimeFilter.LAST_24_HOURS) },
+                    label = { Text("Last 24h") }
+                )
+            }
+
+            // Inbox Conversation List / Empty States
+            if (conversations.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        when {
+                            collectionState == PrivateInboxCollectionState.PERMISSION_REQUIRED -> {
+                                Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Notification access required", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("Allow notification access to use Private Inbox.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                                Button(onClick = {
+                                    try {
+                                        context.startActivity(PrivateMessageAccessPolicy.buildNotificationAccessSettingsIntent())
+                                    } catch (_: Exception) {}
+                                }) {
+                                    Text("Enable access")
+                                }
+                            }
+                            collectionState == PrivateInboxCollectionState.DISABLED -> {
+                                Icon(Icons.Default.PauseCircle, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Private Inbox paused", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("Turn on Private Inbox to capture new WhatsApp notifications.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                                Button(onClick = { viewModel.setCollectionEnabled(true) }) {
+                                    Text("Turn on Private Inbox")
+                                }
+                            }
+                            searchQuery.isNotEmpty() -> {
                                 Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(44.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("No matching conversations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 Button(onClick = { viewModel.setSearchQuery("") }) { Text("Clear search") }
-                            } else if (sourceFilter != MessageSourceFilter.ALL || timeFilter != PrivateInboxTimeFilter.ALL_AVAILABLE) {
+                            }
+                            sourceFilter != MessageSourceFilter.ALL || timeFilter != PrivateInboxTimeFilter.ALL_AVAILABLE -> {
                                 Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(44.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("No conversations match these filters", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 Button(onClick = { viewModel.resetFilters() }) { Text("Reset filters") }
-                            } else {
+                            }
+                            else -> {
                                 Icon(Icons.AutoMirrored.Filled.Message, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
                                 Text("No message previews yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 Text("New WhatsApp notifications will appear here when available.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                             }
                         }
                     }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 16.dp)
-                    ) {
-                        items(conversations, key = { it.id }) { conv ->
-                            PrivateInboxConversationCard(
-                                conversation = conv,
-                                onClick = { viewModel.selectConversation(conv.id) }
-                            )
-                        }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
+                    items(conversations, key = { it.id }) { conv ->
+                        PrivateInboxConversationCard(
+                            conversation = conv,
+                            onClick = { viewModel.selectConversation(conv.id) }
+                        )
                     }
                 }
             }
