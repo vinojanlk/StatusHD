@@ -82,7 +82,7 @@ interface VideoWorkScheduler {
         mode: QualityMode,
         preserveOriginal: Boolean
     ) {
-        enqueueUniqueWork(inputUri, durationMs, isPortrait, mode, preserveOriginal, false, 0L, 0L, null, false, 0.5f, 1.0f)
+        enqueueUniqueWork(inputUri, durationMs, isPortrait, mode, preserveOriginal, false, 0L, 0L, null, false, 0.5f, 1.0f, 0L, 0L, null, false, false)
     }
     fun enqueueUniqueWork(
         inputUri: Uri,
@@ -96,7 +96,12 @@ interface VideoWorkScheduler {
         selectedAudioUri: Uri? = null,
         isOriginalMuted: Boolean = false,
         volumeBalance: Float = 0.5f,
-        speed: Float = 1.0f
+        speed: Float = 1.0f,
+        audioStartOffsetMs: Long = 0L,
+        audioTrimStartMs: Long = 0L,
+        audioTrimEndMs: Long? = null,
+        loopAudioToVideo: Boolean = false,
+        audioFadeEnabled: Boolean = false
     ) {
         enqueueUniqueWork(inputUri, durationMs, isPortrait, mode, preserveOriginal)
     }
@@ -121,7 +126,12 @@ private class WorkManagerVideoWorkScheduler(
         selectedAudioUri: Uri?,
         isOriginalMuted: Boolean,
         volumeBalance: Float,
-        speed: Float
+        speed: Float,
+        audioStartOffsetMs: Long,
+        audioTrimStartMs: Long,
+        audioTrimEndMs: Long?,
+        loopAudioToVideo: Boolean,
+        audioFadeEnabled: Boolean
     ) {
         val data = Data.Builder()
             .putString("inputUri", inputUri.toString())
@@ -138,6 +148,11 @@ private class WorkManagerVideoWorkScheduler(
             .putBoolean("isOriginalMuted", isOriginalMuted)
             .putFloat("volumeBalance", volumeBalance)
             .putFloat("speed", speed)
+            .putLong("audioStartOffsetMs", audioStartOffsetMs)
+            .putLong("audioTrimStartMs", audioTrimStartMs)
+            .putLong("audioTrimEndMs", audioTrimEndMs ?: -1L)
+            .putBoolean("loopAudioToVideo", loopAudioToVideo)
+            .putBoolean("audioFadeEnabled", audioFadeEnabled)
             .build()
 
         val request = OneTimeWorkRequestBuilder<VideoWorker>()
@@ -453,15 +468,30 @@ class VideoViewModel @JvmOverloads constructor(
         }
     }
 
-    fun selectAudioTrack(uri: android.net.Uri, trackName: String?) {
+    fun selectAudioTrack(uri: android.net.Uri, trackName: String?, audioDurationMs: Long = 0L, audioTrimStartMs: Long = 0L, audioTrimEndMs: Long? = null) {
         _trimStudioState.update {
-            it.copy(selectedAudioUri = uri, selectedAudioTrackName = trackName ?: "Audio Track")
+            it.copy(
+                selectedAudioUri = uri,
+                selectedAudioTrackName = trackName ?: "Audio Track",
+                audioDurationMs = audioDurationMs,
+                audioTrimStartMs = audioTrimStartMs,
+                audioTrimEndMs = audioTrimEndMs
+            )
         }
     }
 
     fun removeAudioTrack() {
         _trimStudioState.update {
-            it.copy(selectedAudioUri = null, selectedAudioTrackName = null)
+            it.copy(
+                selectedAudioUri = null,
+                selectedAudioTrackName = null,
+                audioDurationMs = 0L,
+                audioStartOffsetMs = 0L,
+                audioTrimStartMs = 0L,
+                audioTrimEndMs = null,
+                loopAudioToVideo = false,
+                audioFadeEnabled = false
+            )
         }
     }
 
@@ -480,6 +510,48 @@ class VideoViewModel @JvmOverloads constructor(
     fun setPlaybackSpeed(speed: Float) {
         _trimStudioState.update {
             it.copy(speed = speed)
+        }
+    }
+
+    fun setAudioStartOffset(offsetMs: Long) {
+        _trimStudioState.update {
+            it.copy(audioStartOffsetMs = offsetMs.coerceAtLeast(0L))
+        }
+    }
+
+    fun setAudioTrimRange(startMs: Long, endMs: Long?) {
+        _trimStudioState.update {
+            it.copy(audioTrimStartMs = startMs.coerceAtLeast(0L), audioTrimEndMs = endMs)
+        }
+    }
+
+    fun toggleLoopAudio(loop: Boolean) {
+        _trimStudioState.update {
+            it.copy(loopAudioToVideo = loop)
+        }
+    }
+
+    fun toggleAudioFade(fade: Boolean) {
+        _trimStudioState.update {
+            it.copy(audioFadeEnabled = fade)
+        }
+    }
+
+    fun fitAudioToVideo() {
+        val currentRange = _trimStudioState.value.trimRange
+        val videoDurationMs = if (currentRange != null) {
+            (currentRange.endMs - currentRange.startMs).coerceAtLeast(1000L)
+        } else {
+            _uiState.value.durationMs.coerceAtLeast(1000L)
+        }
+        val audioDur = _trimStudioState.value.audioDurationMs
+        val targetEnd = if (audioDur > 0L) minOf(audioDur, videoDurationMs) else videoDurationMs
+        _trimStudioState.update {
+            it.copy(
+                audioStartOffsetMs = 0L,
+                audioTrimStartMs = 0L,
+                audioTrimEndMs = targetEnd
+            )
         }
     }
 
@@ -573,7 +645,12 @@ class VideoViewModel @JvmOverloads constructor(
             selectedAudioUri = _trimStudioState.value.selectedAudioUri,
             isOriginalMuted = _trimStudioState.value.isOriginalMuted,
             volumeBalance = _trimStudioState.value.volumeBalance,
-            speed = _trimStudioState.value.speed
+            speed = _trimStudioState.value.speed,
+            audioStartOffsetMs = _trimStudioState.value.audioStartOffsetMs,
+            audioTrimStartMs = _trimStudioState.value.audioTrimStartMs,
+            audioTrimEndMs = _trimStudioState.value.audioTrimEndMs,
+            loopAudioToVideo = _trimStudioState.value.loopAudioToVideo,
+            audioFadeEnabled = _trimStudioState.value.audioFadeEnabled
         )
     }
 
