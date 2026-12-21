@@ -567,11 +567,16 @@ fun VideoScreenContent(
                 onClose = { viewModel.closeTrimStudio() },
                 onAdjustStart = { newStart -> viewModel.adjustTrimStart(newStart) },
                 onAdjustEnd = { newEnd -> viewModel.adjustTrimEnd(newEnd) },
-                onSelectAudioTrack = { uri, name -> viewModel.selectAudioTrack(uri, name) },
+                onSelectAudioTrack = { uri, name, dur, start, end -> viewModel.selectAudioTrack(uri, name, dur, start, end) },
                 onRemoveAudioTrack = { viewModel.removeAudioTrack() },
                 onToggleMuteOriginal = { muted -> viewModel.toggleMuteOriginal(muted) },
                 onSetVolumeBalance = { balance -> viewModel.setVolumeBalance(balance) },
                 onSetPlaybackSpeed = { speed -> viewModel.setPlaybackSpeed(speed) },
+                onSetAudioStartOffset = { offset -> viewModel.setAudioStartOffset(offset) },
+                onSetAudioTrimRange = { start, end -> viewModel.setAudioTrimRange(start, end) },
+                onToggleLoopAudio = { loop -> viewModel.toggleLoopAudio(loop) },
+                onToggleAudioFade = { fade -> viewModel.toggleAudioFade(fade) },
+                onFitAudioToVideo = { viewModel.fitAudioToVideo() },
                 onResetTrim = { viewModel.resetTrimRange() },
                 onPrepareTrimmed = {
                     viewModel.closeTrimStudio()

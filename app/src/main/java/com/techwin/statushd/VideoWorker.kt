@@ -52,6 +52,12 @@ class VideoWorker(
             val isOriginalMuted = inputData.getBoolean("isOriginalMuted", false)
             val volumeBalance = inputData.getFloat("volumeBalance", 0.5f)
             val speed = inputData.getFloat("speed", 1.0f)
+            val audioStartOffsetMs = inputData.getLong("audioStartOffsetMs", 0L)
+            val audioTrimStartMs = inputData.getLong("audioTrimStartMs", 0L)
+            val audioTrimEndMsRaw = inputData.getLong("audioTrimEndMs", -1L)
+            val audioTrimEndMs = if (audioTrimEndMsRaw >= 0L) audioTrimEndMsRaw else null
+            val loopAudioToVideo = inputData.getBoolean("loopAudioToVideo", false)
+            val audioFadeEnabled = inputData.getBoolean("audioFadeEnabled", false)
 
             if (trimEnabled) {
                 val validation = VideoTrimPolicy.validate(trimStartMs, trimEndMs, durationMs)
@@ -85,6 +91,11 @@ class VideoWorker(
                 isOriginalMuted = isOriginalMuted,
                 volumeBalance = volumeBalance,
                 speed = speed,
+                audioStartOffsetMs = audioStartOffsetMs,
+                audioTrimStartMs = audioTrimStartMs,
+                audioTrimEndMs = audioTrimEndMs,
+                loopAudioToVideo = loopAudioToVideo,
+                audioFadeEnabled = audioFadeEnabled,
                 progressCallback = { progress ->
                     val now = System.currentTimeMillis()
                     if (progress != lastProgress && (now - lastNotificationTime >= 300 || progress == 100)) {

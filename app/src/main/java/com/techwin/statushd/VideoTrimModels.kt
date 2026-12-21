@@ -26,5 +26,11 @@ data class VideoTrimStudioState(
     val selectedAudioTrackName: String? = null,
     val isOriginalMuted: Boolean = false,
     val volumeBalance: Float = 0.5f,
-    val speed: Float = 1.0f
+    val speed: Float = 1.0f,
+    val audioDurationMs: Long = 0L,
+    val audioStartOffsetMs: Long = 0L,
+    val audioTrimStartMs: Long = 0L,
+    val audioTrimEndMs: Long? = null,
+    val loopAudioToVideo: Boolean = false,
+    val audioFadeEnabled: Boolean = false
 )
