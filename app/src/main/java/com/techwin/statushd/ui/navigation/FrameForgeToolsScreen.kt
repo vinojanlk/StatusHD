@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material3.Icon
@@ -50,7 +51,8 @@ fun FrameForgeToolsScreen(
         Triple(FrameForgeTool.SEQUENCE_DECK, "Sequence Deck", "Order, caption & post step-by-step")
     )
     val safetyTools = listOf(
-        Triple(FrameForgeTool.PRIVACY_SAFE_SHARE, "Privacy-Safe Share", "Share a metadata-stripped copy")
+        Triple(FrameForgeTool.PRIVACY_SAFE_SHARE, "Privacy-Safe Share", "Share a metadata-stripped copy"),
+        Triple(FrameForgeTool.PRIVATE_MESSAGE_PREVIEW, "Private Message Preview", "View available WhatsApp notifications privately")
     )
 
     Column(
@@ -88,6 +90,7 @@ fun FrameForgeToolsScreen(
                     FrameForgeTool.VIDEO_TRIM -> Icons.Filled.ContentCut
                     FrameForgeTool.SEQUENCE_DECK -> Icons.Filled.ViewCarousel
                     FrameForgeTool.PRIVACY_SAFE_SHARE -> Icons.Filled.Security
+                    FrameForgeTool.PRIVATE_MESSAGE_PREVIEW -> Icons.Filled.NotificationsActive
                 }
                 ToolCard(
                     title = title,
@@ -104,10 +107,15 @@ fun FrameForgeToolsScreen(
             ToolsSectionLabel(text = "STORAGE & SAFETY")
             safetyTools.forEach { (tool, title, subtitle) ->
                 val decision = FrameForgeNavigationPolicy.resolveToolRoute(tool, availabilityContext)
+                val icon = if (tool == FrameForgeTool.PRIVATE_MESSAGE_PREVIEW) {
+                    Icons.Filled.NotificationsActive
+                } else {
+                    Icons.Filled.Security
+                }
                 ToolCard(
                     title = title,
                     subtitle = subtitle,
-                    icon = Icons.Filled.Security,
+                    icon = icon,
                     iconContainerColor = MaterialTheme.studioTokens.privacyContainer,
                     iconTint = MaterialTheme.studioTokens.privacyAccent,
                     onClick = { onToolSelected(tool, decision) }
