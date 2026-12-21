@@ -24,7 +24,8 @@ enum class FrameForgeTool {
     SMART_CROP,
     VIDEO_TRIM,
     SEQUENCE_DECK,
-    PRIVACY_SAFE_SHARE
+    PRIVACY_SAFE_SHARE,
+    PRIVATE_MESSAGE_PREVIEW
 }
 
 sealed interface ToolRouteDecision {

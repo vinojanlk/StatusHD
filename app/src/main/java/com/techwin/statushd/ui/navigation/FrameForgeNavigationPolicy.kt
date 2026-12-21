@@ -116,6 +116,9 @@ object FrameForgeNavigationPolicy {
                     ToolRouteDecision.RequireRecentSelection
                 }
             }
+            FrameForgeTool.PRIVATE_MESSAGE_PREVIEW -> {
+                ToolRouteDecision.OpenExistingWorkflow
+            }
         }
     }
 

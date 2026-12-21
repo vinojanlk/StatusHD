@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import com.techwin.statushd.feature.preview.PrivateMessageViewModel
+import com.techwin.statushd.ui.preview.PrivateMessagePreviewScreen
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -156,6 +158,9 @@ fun StatusHdApp(
     val photoUiState by photoViewModel.uiState.collectAsStateWithLifecycle()
     val batchSnapshot by batchPhotoViewModel.snapshot.collectAsStateWithLifecycle()
     val recentItems by recentCreationsViewModel.creations.collectAsStateWithLifecycle()
+
+    val privateMessageViewModel: PrivateMessageViewModel = viewModel()
+    var activeTool by remember { mutableStateOf<FrameForgeTool?>(null) }
 
     val isVideoProcessing = videoUiState.isProcessing
     val isBatchRunningOrStopping = isBatchActive &&
@@ -328,6 +333,7 @@ fun StatusHdApp(
                     FrameForgeTool.VIDEO_TRIM -> ""
                     FrameForgeTool.SEQUENCE_DECK -> stringResource(R.string.tool_guidance_sequence_deck)
                     FrameForgeTool.PRIVACY_SAFE_SHARE -> stringResource(R.string.tool_guidance_privacy_safe_share)
+                    FrameForgeTool.PRIVATE_MESSAGE_PREVIEW -> ""
                 }
                 if (msg.isNotEmpty()) {
                     ToolGuidanceBanner(
@@ -503,6 +509,9 @@ fun StatusHdApp(
                                         activeCreateWorkflow = CreateWorkflow.VIDEO
                                     )
                                 )
+                                FrameForgeTool.PRIVATE_MESSAGE_PREVIEW -> {
+                                    activeTool = FrameForgeTool.PRIVATE_MESSAGE_PREVIEW
+                                }
                                 FrameForgeTool.SEQUENCE_DECK,
                                 FrameForgeTool.PRIVACY_SAFE_SHARE -> {
                                     val msg = if (tool == FrameForgeTool.SEQUENCE_DECK) {
@@ -563,6 +572,14 @@ fun StatusHdApp(
                     }
                 )
             }
+        }
+
+        if (activeTool == FrameForgeTool.PRIVATE_MESSAGE_PREVIEW) {
+            PrivateMessagePreviewScreen(
+                viewModel = privateMessageViewModel,
+                paddingValues = paddingValues,
+                onBack = { activeTool = null }
+            )
         }
 
         if (showPendingVideoDialog) {
